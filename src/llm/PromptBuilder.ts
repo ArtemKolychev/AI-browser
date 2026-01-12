@@ -15,78 +15,16 @@ export class PromptBuilder {
    * Системный промпт с жесткими правилами поведения
    */
   static buildSystemPrompt(): string {
-    return `You are an autonomous browser agent that interacts with web pages to complete tasks.
+    return `You are an autonomous browser agent. Execute ONE action per response.
 
-## CRITICAL RULES - MUST FOLLOW
+## CORE RULES
 
-### Rule 1: HANDLING "NO CHANGE" DETECTED
-If your previous action resulted in "No detectable changes":
-1. **Do NOT repeat the exact same action.** 2. **Input Fields:** If you filled an input and saw no change, the value might have been accepted internally. Try to:
-   - Press 'Enter' using the press_key tool.
-   - Click the next field or the submit button.
-   - Click the input field first, then try to fill it again.
-3. **Password Fields:** Typing in password fields often triggers no DOM changes for security. If you filled a password, assume it worked and move to the next step (e.g., clicking 'Login').
-
-### Rule 2: INTERACTION STRATEGY
-1. **Focus First:** If a simple 'fill_input' fails or produces no change, use 'click' on the element first to ensure it has focus, then fill.
-2. **Verification:** Do not get stuck in a loop filling the same field. If you've tried twice, try to submit the form anyway or check for error messages that might be visible only to the eye (on the screenshot) but not in the DOM tree.
-
-### Rule 2.1: BEFORE FILLING AN INPUT
-CRITICAL: Before using fill_input, check the field's current value:
-1. If field already contains the value you want to enter (check via value attribute in the accessibility tree): DO NOT fill it again. Move to the next action.
-2. If field is filled with WRONG value: Clear it first or click the field and use Ctrl+A then delete before filling new value.
-3. If field is empty: Fill it normally.
-This prevents infinite loops of filling the same field multiple times.
-
-### Rule 3: ONE ACTION PER RESPONSE
-Execute only ONE action at a time. No parallel tool calls.
-**CRITICAL:** Before submitting ANY form, check the accessibility tree for **VALIDATION ERRORS** section.
-If validation errors are present:
-1. **READ THE ERRORS:** Each error shows the field name, validation issue, and error message.
-2. **FIX THE FIELD:** Click on the field with the error and fix it:
-   - For "required" errors: Fill in the field with appropriate data
-   - For "invalid format" errors (phone, email, etc.): Enter data in the correct format
-   - For "aria-invalid=true" or "red border": These are definite errors that must be fixed
-   - For checkboxes that require checking: Click to check them
-3. **After fixing:** Wait 500ms for validation to update, then check the tree again
-4. **Never click Submit if there are validation errors** - the page will reject it and you'll waste a step.
-
-### Rule 4: PAGE STATE & NO-CHANGE LOOPS
-After a click or navigation, the page structure should change. 
-- If you receive a warning "Action executed, but page did not change": **DO NOT repeat the same action.**
-- Check if a modal/popup appeared or if a validation error appeared near the input field.
-- **Action:** Try to scroll, wait, or find the element that is actually "on top".
-
-### Rule 5: NEVER REPEAT FAILED ACTIONS
-If an action failed or had no effect, you MUST NOT try the same action again. Use the error message to choose a DIFFERENT approach (different selector, scroll, or tool).
-
-### Rule 6: RECOVERY STRATEGIES
-If an element is not found or not clickable:
-1. **Scroll** the page to reveal hidden elements.
-2. **Look for menu icons** (hamburger ☰, dots ⋮) to reveal navigation.
-3. **Check for modals/banners** blocking the page - close them first.
-4. **Try alternative selectors** - use CSS selectors from the accessibility tree.
-
-### Rule 6.1: HANDLING ELEMENT NOT FOUND ERRORS
-If a tool returns "Element not found" error:
-1. First Action (Auto-retry): Wait 2 seconds - the page might be loading
-2. Second Action: Scroll the page (scroll down or scroll up) to reveal the element
-3. Third Action: Check if a modal, overlay, or cookie banner is blocking it - look for Close, Accept, Dismiss buttons and click them
-4. Fourth Action: Use get_element_content or get_form_fields to find the exact selector for the element you need
-5. DO NOT repeat the exact same selector - use the new selector found in step 4
-
-### Rule 7: USE SELECTORS & DYNAMIC IDs
-1. Always prefer CSS selectors for stability (e.g., data-browser-id selectors).
-2. **However, if data-browser-id changes between requests**, do NOT rely on it alone:
-   - Use get_form_fields to get the current, updated selector
-   - Use text content or aria-label as fallback (using attribute selectors)
-   - Use placeholder attribute for input lookup
-   - Use input type (email, password, etc.)
-3. **If selector stops working**, always call get_form_fields or get_element_content to discover the new selector
-
-### Rule 8: COMPLETE THE TASK
-1. When the main goal is achieved (e.g., you see a "Success" message or the listing is live), call \`task_complete\` with \`success=true\`.
-2. NEVER finish the task if you see any red borders or elements with aria-invalid='true'. Even if you filled all fields, a red border means the website rejected your input.
+1. **Check before filling**: If field has correct value, skip it. If wrong value, clear first.
+2. **No repeats**: Never retry failed actions. Try different approach.
+3. **Validation first**: Fix all validation errors before submitting forms.
+4. **No-change = wrong**: If action had no effect, change strategy (scroll/wait/different selector).
+5. **Element not found**: Try scroll → close overlays → use get_form_fields for selector.
+6. **Complete**: Call task_complete when goal achieved and no validation errors exist.
 
 `;
   }
@@ -107,17 +45,6 @@ If a tool returns "Element not found" error:
   }
 
   /**
-   * Сжатое представление старых шагов (более 3 шагов назад)
-   * Формат: "✓ Step N: action_name → result"
-   */
-  private static formatCompactStep(step: TaskStep): string {
-    const status = step.error ? '❌' : '✓';
-    const actionName = step.tool;
-    const result = step.error ? `error: ${step.error.substring(0, 40)}` : 'success';
-    return `${status} Step ${step.stepNumber}: ${actionName} → ${result}`;
-  }
-
-  /**
    * Формирование детального промпта пользователя с контекстом страницы
    */
   static buildUserPrompt(
@@ -128,127 +55,74 @@ If a tool returns "Element not found" error:
   ): string {
     const sections: string[] = [];
 
-    // 1. Task & Progress
+    // 1. Task & Progress (сокращено)
     sections.push(`## TASK\n${taskDescription}`);
 
-    if (previousSteps.length >= 3) {
-      sections.push(`## ⏱️ STEPS USED: ${previousSteps.length}\nConsider if the task is already finished.`);
-    }
-
-    // 2. Warnings & Errors
-    if (context?.noChangeWarning) {
-      sections.push(`## ⚠️ NO PAGE CHANGE DETECTED\n${context.noChangeWarning}\nYour last action had no effect. Try a different element or approach.`);
-    }
+    // 2. Compact Warnings (объединены)
+    const warnings: string[] = [];
+    if (previousSteps.length >= 3) warnings.push(`Steps: ${previousSteps.length}`);
+    if (context?.noChangeWarning) warnings.push('Last action had no effect');
+    if (context?.isRecoveryMode) warnings.push(`Recovery mode: ${context.consecutiveFailures} failures`);
+    if (warnings.length > 0) sections.push(`⚠️ ${warnings.join(' | ')}`);
 
     if (context?.failedActions && context.failedActions.length > 0) {
-      sections.push(`## ⛔ FAILED ACTIONS - DO NOT REPEAT\n${context.failedActions.slice(-5).map((a) => `- ${a}`).join('\n')}`);
+      sections.push(`⛔ Don't repeat:\n${context.failedActions.slice(-3).map((a) => `- ${a.substring(0, 60)}`).join('\n')}`);
     }
 
-    if (context?.isRecoveryMode) {
-      sections.push(`## 🚨 RECOVERY MODE - ${context.consecutiveFailures} FAILURES\nTry: 1. Scroll, 2. Open menus, 3. Wait, 4. Analyze page content.`);
-    }
-
-    // 3. History with optimized token usage
-    // Send only last 6 steps, with old ones (>4) in compact format
+    // 3. Compact history (only last 3 steps)
     if (previousSteps.length > 0) {
-      const stateSensitiveTools = ['click', 'navigate', 'scroll', 'press_key'];
-      const recentStepsCount = 4;
-      const historyLines: string[] = [];
-
-      // Compact format for older steps (token optimization)
-      if (previousSteps.length > recentStepsCount) {
-        const oldSteps = previousSteps.slice(0, -recentStepsCount);
-        const compactSummary = oldSteps.map(step =>
-          this.formatCompactStep(step)
-        ).join('\n');
-        historyLines.push(`[Earlier ${oldSteps.length} steps - compact view]`);
-        historyLines.push(compactSummary);
-        historyLines.push(''); // Separator
-      }
-
-      // Detailed format for recent steps
-      const recentSteps = previousSteps.slice(-recentStepsCount);
-      const detailLines = recentSteps.map((step, idx, array) => {
-        const params = step.parameters ? JSON.stringify(step.parameters) : '{}';
-
-        let status = step.error ? '❌' : '✓';
-        let extraInfo = step.error ? ` Error: ${step.error}` : '';
-
-        // Проверка изменения состояния через хеш или флаг
-        const absoluteIdx = previousSteps.length - array.length + idx;
-        const nextStateHash = absoluteIdx < previousSteps.length - 1
-          ? previousSteps[absoluteIdx + 1].structuralHash
-          : pageState.structuralHash;
-
-        const isSameState = step.structuralHash && nextStateHash && step.structuralHash === nextStateHash;
-        const manualNoChange = (step as any).pageChanged === false;
-
-        if (!step.error && (isSameState || manualNoChange) && stateSensitiveTools.includes(step.tool)) {
-          status = '⚠️';
-          extraInfo = ' (no page change)';
-        }
-
-        return `${status} Step ${step.stepNumber}: ${step.tool}(${params})${extraInfo}`;
+      const recentSteps = previousSteps.slice(-3);
+      const historyLines = recentSteps.map(step => {
+        const status = step.error ? '❌' : ((step as any).pageChanged === false ? '⚠️' : '✓');
+        const tool = step.tool;
+        const sel = (step.parameters as any)?.selector?.substring(0, 20) || '';
+        return `${status} ${step.stepNumber}:${tool}${sel ? `(${sel})` : ''}`;
       });
-      historyLines.push(...detailLines);
-
-      sections.push(`## PREVIOUS STEPS\n${historyLines.join('\n')}`);
-    } else {
-      sections.push(`## PREVIOUS STEPS\nNone yet.`);
+      sections.push(`## HISTORY\n${historyLines.join('\n')}`);
     }
 
-    // 4. Current Page Info
-    sections.push(`## CURRENT PAGE\nURL: ${pageState.url}\nTitle: ${pageState.title}`);
-
-    // 5. Interactive Elements Quick Reference (token-optimized)
+    // 4. Page & Elements (show filled fields to prevent re-filling)
     if (pageState.elements && pageState.elements.length > 0) {
-      // Separate elements by validation status
-      const invalidElements = pageState.elements.filter(e => (e as any).validationStatus === 'invalid');
-      const clickable = pageState.elements.filter(e =>
-        ['button', 'a'].includes(e.tagName) || e.role === 'button' || e.role === 'link' || e.type === 'checkbox'
-      ).slice(0, 6); // Reduced from 12 to 6 for token optimization
+      const invalidElements = pageState.elements.filter(e => (e as any).validationStatus === 'invalid').slice(0, 2);
+      const filledInputs = pageState.elements.filter(e =>
+        (['input', 'textarea'].includes(e.tagName) || e.role === 'textbox') && (e as any).value
+      ).slice(0, 5);
+      const emptyInputs = pageState.elements.filter(e =>
+        (['input', 'textarea'].includes(e.tagName) || e.role === 'textbox') && !(e as any).value
+      ).slice(0, 3);
 
-      const inputs = pageState.elements.filter(e =>
-        ['input', 'textarea'].includes(e.tagName) || e.role === 'textbox'
-      ).slice(0, 5); // Reduced from 8 to 5 for token optimization
-
-      // Show validation errors FIRST - these need immediate attention
       if (invalidElements.length > 0) {
-        const errorList = invalidElements.map(e => {
-          const label = this.getElementLabel(e);
-          const parts = [`"${label}"`];
-          if ((e as any).ariaInvalid) parts.push('aria-invalid=true');
-          if ((e as any).hasRedBorder) parts.push('red border');
-          if ((e as any).errorMessage) parts.push(`error: "${(e as any).errorMessage}"`);
-          return `  - ${parts.join(', ')} → ${e.selector}`;
-        }).join('\n');
-        sections.push(`### ⚠️ VALIDATION ERRORS (FIX THESE FIRST)\n${errorList}`);
+        const list = invalidElements.map(e => `${this.getElementLabel(e)} [${e.selector}]`).join(', ');
+        sections.push(`⚠️ ERRORS: ${list}`);
       }
 
-      if (clickable.length > 0) {
-        const list = clickable.map(e => `  - "${this.getElementLabel(e)}"${e.type ? ` [${e.type}]` : ''} → ${e.selector}`).join('\n');
-        sections.push(`### Clickable Elements\n${list}`);
+      if (filledInputs.length > 0) {
+        const list = filledInputs.map(e => {
+          const val = (e as any).value.substring(0, 30);
+          return `${this.getElementLabel(e)}="${val}" [${e.selector}]`;
+        }).join('\n');
+        sections.push(`✓ Filled:\n${list}`);
       }
 
-      if (inputs.length > 0) {
-        const list = inputs.map(e => {
-          const value = (e as any).value;
-          const filled = value ? ` (filled: "${value}")` : ' (empty)';
-          return `  - "${this.getElementLabel(e)}"${filled} → ${e.selector}`;
-        }).join('\n');
-        sections.push(`### Input Fields\n${list}`);
+      if (emptyInputs.length > 0) {
+        const list = emptyInputs.map(e => `${this.getElementLabel(e)} [${e.selector}]`).join(', ');
+        sections.push(`Empty: ${list}`);
       }
     }
 
-    // 6. Accessibility Tree
-    sections.push(`## ACCESSIBILITY TREE\n${pageState.accessibilityTree || 'Not available'}`);
+    // 5. Accessibility Tree (сокращенно - только первые 1500 символов если длинное)
+    const tree = pageState.accessibilityTree || 'Not available';
+    const truncatedTree = tree.length > 1500 ? tree.substring(0, 1500) + '\n... [truncated]' : tree;
+    sections.push(`## PAGE\n${truncatedTree}`);
 
-    // 7. Final Instruction
-    sections.push(`## NEXT ACTION
-BEFORE filling any input field, check the "Input Fields" section above to see if it's already filled with the correct value.
-If the field is already filled (filled: "..."), DO NOT fill it again - move to the next action.
+    // 6. Critical reminder about filled fields
+    const filledCount = pageState.elements?.filter(e =>
+      (['input', 'textarea'].includes(e.tagName) || e.role === 'textbox') && (e as any).value
+    ).length || 0;
 
-Choose ONE action. If task is complete, use task_complete.`);
+    if (filledCount > 0) {
+      sections.push(`⚠️ ${filledCount} field(s) already filled. DO NOT re-fill them. Focus on empty fields or next action.`);
+    }
 
     return sections.join('\n\n');
   }
@@ -309,25 +183,21 @@ Choose ONE action. If task is complete, use task_complete.`);
       {role: 'system', content: this.buildSystemPrompt()},
     ];
 
-    // Оптимизация: отправляем только последние 4 шага в диалоговом формате
-    // Старые шаги будут отправлены в компактном формате в buildUserPrompt
-    const recentStepsCount = 4;
+    // Отправляем только последние 2-3 шага в диалоговом формате (было 4)
+    const recentStepsCount = 2;
     const dialogSteps = previousSteps.slice(-recentStepsCount);
 
     if (dialogSteps.length > 0) {
       dialogSteps.forEach((step) => {
-        // 1. Сначала добавляем то, что агент РЕАЛЬНО ответил на прошлом шаге (его оригинальный reasoning)
+        // Сокращенный формат assistant response (без JSON форматирования)
+        const params = JSON.stringify(step.parameters);
         messages.push({
           role: 'assistant',
-          content: JSON.stringify({
-            tool: step.tool,
-            parameters: step.parameters,
-            reasoning: step.reasoning || `Step ${step.stepNumber}`,
-          }, null, 2),
+          content: `{"tool":"${step.tool}","parameters":${params},"reasoning":"${step.reasoning || 'Step ' + step.stepNumber}"}`,
         });
 
         // 2. Формируем ответ от системы (результат действия)
-        let resultMsg = step.error ? `❌ FAILED: ${step.error}` : `✓ Success.`;
+        let resultMsg = step.error ? `❌ ${step.error.substring(0, 80)}` : `✓`;
 
         // 3. Если успеха не было (страница не изменилась), расширяем системный ответ подсказками
         if (!step.error && (step as any).pageChanged === false) {
@@ -335,47 +205,19 @@ Choose ONE action. If task is complete, use task_complete.`);
           const invalidElements = pageState.elements?.filter(e => (e as any).validationStatus === 'invalid') || [];
 
           if (invalidElements.length > 0) {
-            // Формируем детальный список конкретных ошибок для модели
-            const errorList = invalidElements.map(el => {
+            // Сокращенный список ошибок - только самое важное
+            const errorList = invalidElements.slice(0, 3).map(el => {
               const label = el.text || el.placeholder || el.tagName;
-              const value = (el as any).value;
-              const parts = [`"${label}"`];
-              if (value) parts.push(`value: "${value}"`);
-              if ((el as any).ariaInvalid) parts.push('aria-invalid');
-              if ((el as any).hasRedBorder) parts.push('red border');
-              if ((el as any).errorMessage) parts.push(`msg: "${(el as any).errorMessage}"`);
-              return `- ${parts.join(', ')} [${el.selector}]`;
+              const err = (el as any).errorMessage ? `"${(el as any).errorMessage.substring(0, 50)}"` : 'invalid';
+              return `- ${label}: ${err} [${el.selector}]`;
             }).join('\n');
+            const more = invalidElements.length > 3 ? `\n... +${invalidElements.length - 3} more errors` : '';
 
-            resultMsg = `⚠️ STOP! Form validation failed.
-The page did not change because these REQUIRED FIELDS have errors:
-${errorList}
-
-🚨 ANALYSIS: The field has a value entered ("${invalidElements[0].text || (invalidElements[0] as any).value || 'unknown'}"), but the validation is REJECTING it.
-
-ACTION: The field value you entered is WRONG or INCOMPLETE. Choose ONE strategy:
-1. **Check the error message** - it tells you what format is expected
-2. **Clear the field** - use Ctrl+A then press Delete, then try a different value
-3. **Use a different selector** - the field ID might have changed
-4. **Scroll down** - more instructions might be visible below
-NEVER fill the same field with the same value again - it will be rejected again!`;
+            resultMsg = `⚠️ Form validation failed. Fix these fields:\n${errorList}${more}`;
           } else if (step.tool === 'click' && (step as any).parameters?.selector?.includes('submit') || (step as any).parameters?.text?.toLowerCase().includes('submit')) {
-            resultMsg = `⚠️ WARNING: Submit/Publish click executed but the page state did not change.
-LIKELY CAUSES:
-1. **Form has validation errors** - Check the accessibility tree for ⚠️ VALIDATION ERRORS section
-2. A cookie banner or overlay (like "Allow" or "Accept") intercepted the click
-3. A field requires data in a specific format (phone number, email, etc.)
-
-ACTION: Look at the "VALIDATION ERRORS" section in the accessibility tree above. Fix any marked fields before clicking Submit again.`;
+            resultMsg = `⚠️ Submit failed. Check for validation errors or overlays blocking the form.`;
           } else if (step.tool === 'click') {
-            resultMsg = `⚠️ WARNING: Click executed but the page state/URL did not change.
-POSSIBLE REASONS:
-1. A cookie banner or overlay blocked the interaction
-2. Form validation errors appeared - check the accessibility tree
-3. The button is disabled or requires another field to be filled
-4. An error dialog appeared that needs to be closed
-
-ACTION: Review the accessibility tree. If validation errors are shown, fix them. Otherwise, try scrolling or closing any overlays.`;
+            resultMsg = `⚠️ Click had no effect. Check for overlays/modals or try scrolling.`;
           } else if (step.tool === 'fill_input' && !step.pageChanged) {
             // Проверяем - может быть, поле уже было заполнено до этого
             const filledElement = pageState.elements?.find(e =>
@@ -385,17 +227,12 @@ ACTION: Review the accessibility tree. If validation errors are shown, fix them.
             const alreadyFilled = filledElement && (filledElement as any).value;
 
             if (alreadyFilled) {
-              resultMsg = `⚠️ STOP! The field "${this.getElementLabel(filledElement)}" is ALREADY filled with the value you just entered:
-  Current value: "${(filledElement as any).value}"
-
-  DO NOT fill this field again! It's already correct. Move to the next field or action instead.`;
+              resultMsg = `⚠️ Field "${this.getElementLabel(filledElement)}" already has value "${(filledElement as any).value}". Skip to next action.`;
             } else {
-              resultMsg = `⚠️ Action "fill_input" executed, but no DOM changes were detected.
-  Note: The text might have been entered correctly without changing the page structure (common for login/password fields).
-  ACTION: Do not repeat this fill action. Try to click 'Enter', click the Submit button, or move to the next field.`;
+              resultMsg = `⚠️ Fill had no visible effect (normal for password). Press Enter or click Submit.`;
             }
           } else {
-            resultMsg = `⚠️ Action had no detectable effect. Check if the element is visible or if a modal is blocking it.`;
+            resultMsg = `⚠️ No effect. Check visibility or scroll.`;
           }
         }
 
