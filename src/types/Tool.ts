@@ -1,6 +1,7 @@
 export const AVAILABLE_TOOL_NAMES = [
   'navigate',
   'click',
+  'click_at_coordinates',
   'fill_input',
   'upload_file',
   'get_screenshot',
@@ -68,6 +69,25 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
         type: 'string',
         description: 'Text content to find and click',
         required: false,
+      },
+    ],
+    score: 7,
+  },
+  {
+    name: 'click_at_coordinates',
+    description: 'Click at a specific X, Y position on the page',
+    parameters: [
+      {
+        name: 'x',
+        type: 'number',
+        description: 'X coordinate in pixels',
+        required: true,
+      },
+      {
+        name: 'y',
+        type: 'number',
+        description: 'Y coordinate in pixels',
+        required: true,
       },
     ],
     score: 7,

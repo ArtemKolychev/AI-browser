@@ -18,6 +18,9 @@ export class ToolExecutorService {
         case 'click':
           result = await this.executeClick(parameters);
           break;
+        case 'click_at_coordinates':
+          result = await this.executeClickAtCoordinates(parameters);
+          break;
         case 'fill_input':
           result = await this.executeFillInput(parameters);
           break;
@@ -101,6 +104,22 @@ export class ToolExecutorService {
       });
     }
     return this.browserService.click(parameters.selector, parameters.text);
+  }
+
+  private executeClickAtCoordinates(parameters: Record<string, any>): Promise<ToolResult> {
+    if (parameters.x === undefined || parameters.x === null) {
+      return Promise.resolve({
+        success: false,
+        error: 'click_at_coordinates requires "x" parameter (number)',
+      });
+    }
+    if (parameters.y === undefined || parameters.y === null) {
+      return Promise.resolve({
+        success: false,
+        error: 'click_at_coordinates requires "y" parameter (number)',
+      });
+    }
+    return (this.browserService as any).clickAtCoordinates(Number(parameters.x), Number(parameters.y));
   }
 
   private executeFillInput(parameters: Record<string, any>): Promise<ToolResult> {

@@ -509,6 +509,30 @@ export class BrowserService {
     }
   }
 
+  // Click at specific coordinates
+  async clickAtCoordinates(x: number, y: number): Promise<ToolResult> {
+    this.ensureInitialized();
+    try {
+      logger.debug(`Starting click at coordinates: x=${x}, y=${y}`);
+
+      // Capture before screenshot
+      await this.captureScreenshot(`before_click_coords_${x}_${y}`);
+
+      // Click at the specified coordinates
+      await this.page!.mouse.click(x, y);
+
+      logger.info(`Click at coordinates succeeded`, { x, y });
+
+      // Capture after screenshot
+      await this.captureScreenshot(`after_click_coords_${x}_${y}`);
+
+      return { success: true, data: { x, y } };
+    } catch (error) {
+      logger.error('Click at coordinates failed', { x, y, error: (error as Error).message });
+      return { success: false, error: (error as Error).message };
+    }
+  }
+
   // Fill input - IMPROVED with multiple strategies for custom components
   async fillInput(selector: string, value: string): Promise<ToolResult> {
     this.ensureInitialized();
