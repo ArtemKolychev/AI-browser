@@ -1,4 +1,5 @@
 import winston from 'winston';
+import fs from 'fs';
 import {config} from './config';
 
 // Safe JSON stringify that handles circular references
@@ -30,6 +31,12 @@ function safeStringify(obj: any, indent?: number): string {
     },
     indent,
   );
+}
+
+// Ensure logs directory exists
+const logsDir = config.storage.logsDir;
+if (!fs.existsSync(logsDir)) {
+  fs.mkdirSync(logsDir, { recursive: true });
 }
 
 const logFormat = winston.format.combine(
@@ -123,15 +130,15 @@ export const logger = winston.createLogger({
       format: winston.format.combine(
         winston.format.timestamp(),
         winston.format.printf(({ timestamp, level, message, ...meta }) => {
-          let metaStr = '';
+          const safeObj: any = { timestamp, level, message };
           if (Object.keys(meta).length > 0) {
             try {
-              metaStr = ` ${safeStringify(meta)}`;
+              Object.assign(safeObj, JSON.parse(safeStringify(meta)));
             } catch (e) {
-              metaStr = ' [Serialization error]';
+              safeObj.metaError = 'Serialization failed';
             }
           }
-          return JSON.stringify({ timestamp, level, message, ...JSON.parse(metaStr || '{}') });
+          return JSON.stringify(safeObj);
         }),
       ),
     }),

@@ -59,6 +59,27 @@ export class LLMClient implements ILLMClient {
         toolsCount: tools?.length,
       });
 
+      // Debug: log full messages for debugging
+      if (process.env.DEBUG_MODE === 'true') {
+        logger.debug('LLM Request - Full Messages', {
+          messages: messages.map(msg => ({
+            role: msg.role,
+            contentPreview: typeof msg.content === 'string'
+              ? msg.content.substring(0, 500) + (msg.content.length > 500 ? '...' : '')
+              : msg.content
+          }))
+        });
+
+        if (tools && tools.length > 0) {
+          logger.debug('LLM Request - Available Tools', {
+            toolDefinitions: tools.map(t => ({
+              name: t.function?.name,
+              description: t.function?.description?.substring(0, 200)
+            }))
+          });
+        }
+      }
+
       const isDeepSeek = this.config.modelName.toLowerCase().includes('deepseek');
 
       // Increase temperature if we're seeing repeated actions

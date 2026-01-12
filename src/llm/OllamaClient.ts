@@ -1,7 +1,7 @@
-import axios, { AxiosInstance, AxiosError } from 'axios';
-import { LLMConfig, LLMMessage, LLMResponse, LLMTool, ILLMClient } from '../types/LLM';
-import { logger } from '../logger';
-import { config } from '../config';
+import axios, {AxiosError, AxiosInstance} from 'axios';
+import {ILLMClient, LLMConfig, LLMMessage, LLMResponse, LLMTool} from '../types/LLM';
+import {logger} from '../logger';
+import {config} from '../config';
 
 export class OllamaClient implements ILLMClient {
   private client: AxiosInstance;
@@ -38,6 +38,27 @@ export class OllamaClient implements ILLMClient {
         messageCount: messages.length,
         toolsCount: tools?.length,
       });
+
+      // Debug: log full messages for debugging
+      if (process.env.DEBUG_MODE === 'true') {
+        logger.debug('Ollama Request - Full Messages', {
+          messages: messages.map(msg => ({
+            role: msg.role,
+            contentPreview: typeof msg.content === 'string'
+              ? msg.content.substring(0, 500) + (msg.content.length > 500 ? '...' : '')
+              : msg.content
+          }))
+        });
+
+        if (tools && tools.length > 0) {
+          logger.debug('Ollama Request - Available Tools', {
+            toolDefinitions: tools.map(t => ({
+              name: t.function?.name,
+              description: t.function?.description?.substring(0, 200)
+            }))
+          });
+        }
+      }
 
       // Soft warning if inference takes too long
       const warnTimer = setTimeout(() => {
@@ -218,7 +239,7 @@ export class OllamaClient implements ILLMClient {
             };
           }
         } catch {
-          continue;
+
         }
       }
 
