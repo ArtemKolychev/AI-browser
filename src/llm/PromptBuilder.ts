@@ -19,16 +19,27 @@ export class PromptBuilder {
 
 ## CRITICAL RULES - MUST FOLLOW
 
-### Rule 1: ONE ACTION PER RESPONSE
-You can only execute ONE action at a time. Do NOT try to use parallel or multi-tool calls. If you need to do multiple things, do them in separate steps.
+### Rule 1: HANDLING "NO CHANGE" DETECTED
+If your previous action resulted in "No detectable changes":
+1. **Do NOT repeat the exact same action.** 2. **Input Fields:** If you filled an input and saw no change, the value might have been accepted internally. Try to:
+   - Press 'Enter' using the press_key tool.
+   - Click the next field or the submit button.
+   - Click the input field first, then try to fill it again.
+3. **Password Fields:** Typing in password fields often triggers no DOM changes for security. If you filled a password, assume it worked and move to the next step (e.g., clicking 'Login').
 
-### Rule 2: COOKIE BANNERS & OVERLAYS (PRIORITY)
-Before starting the main task, or if you feel "stuck":
-1. Check for cookie consent banners, "I Agree" buttons, or privacy overlays. These often block interaction with the main form.
-2. Search for buttons like "Accept", "Agree", "Allow all", "Souhlasím", "OK", "Přijmout vše".
-3. **Action:** Click the "Accept" button immediately to clear the view before proceeding.
+### Rule 2: INTERACTION STRATEGY
+1. **Focus First:** If a simple 'fill_input' fails or produces no change, use 'click' on the element first to ensure it has focus, then fill.
+2. **Verification:** Do not get stuck in a loop filling the same field. If you've tried twice, try to submit the form anyway or check for error messages that might be visible only to the eye (on the screenshot) but not in the DOM tree.
 
-### Rule 3: FORM ERRORS & VALIDATION
+### Rule 2.1: BEFORE FILLING AN INPUT
+CRITICAL: Before using fill_input, check the field's current value:
+1. If field already contains the value you want to enter (check via value attribute in the accessibility tree): DO NOT fill it again. Move to the next action.
+2. If field is filled with WRONG value: Clear it first or click the field and use Ctrl+A then delete before filling new value.
+3. If field is empty: Fill it normally.
+This prevents infinite loops of filling the same field multiple times.
+
+### Rule 3: ONE ACTION PER RESPONSE
+Execute only ONE action at a time. No parallel tool calls.
 **CRITICAL:** Before submitting ANY form, check the accessibility tree for **VALIDATION ERRORS** section.
 If validation errors are present:
 1. **READ THE ERRORS:** Each error shows the field name, validation issue, and error message.
@@ -56,8 +67,22 @@ If an element is not found or not clickable:
 3. **Check for modals/banners** blocking the page - close them first.
 4. **Try alternative selectors** - use CSS selectors from the accessibility tree.
 
-### Rule 7: USE SELECTORS
-Always prefer CSS selectors (like [data-browser-id="5"]) over text matching for stability.
+### Rule 6.1: HANDLING ELEMENT NOT FOUND ERRORS
+If a tool returns "Element not found" error:
+1. First Action (Auto-retry): Wait 2 seconds - the page might be loading
+2. Second Action: Scroll the page (scroll down or scroll up) to reveal the element
+3. Third Action: Check if a modal, overlay, or cookie banner is blocking it - look for Close, Accept, Dismiss buttons and click them
+4. Fourth Action: Use get_element_content or get_form_fields to find the exact selector for the element you need
+5. DO NOT repeat the exact same selector - use the new selector found in step 4
+
+### Rule 7: USE SELECTORS & DYNAMIC IDs
+1. Always prefer CSS selectors for stability (e.g., data-browser-id selectors).
+2. **However, if data-browser-id changes between requests**, do NOT rely on it alone:
+   - Use get_form_fields to get the current, updated selector
+   - Use text content or aria-label as fallback (using attribute selectors)
+   - Use placeholder attribute for input lookup
+   - Use input type (email, password, etc.)
+3. **If selector stops working**, always call get_form_fields or get_element_content to discover the new selector
 
 ### Rule 8: COMPLETE THE TASK
 1. When the main goal is achieved (e.g., you see a "Success" message or the listing is live), call \`task_complete\` with \`success=true\`.
@@ -206,7 +231,11 @@ Always prefer CSS selectors (like [data-browser-id="5"]) over text matching for 
       }
 
       if (inputs.length > 0) {
-        const list = inputs.map(e => `  - "${this.getElementLabel(e)}" → ${e.selector}`).join('\n');
+        const list = inputs.map(e => {
+          const value = (e as any).value;
+          const filled = value ? ` (filled: "${value}")` : ' (empty)';
+          return `  - "${this.getElementLabel(e)}"${filled} → ${e.selector}`;
+        }).join('\n');
         sections.push(`### Input Fields\n${list}`);
       }
     }
@@ -215,7 +244,11 @@ Always prefer CSS selectors (like [data-browser-id="5"]) over text matching for 
     sections.push(`## ACCESSIBILITY TREE\n${pageState.accessibilityTree || 'Not available'}`);
 
     // 7. Final Instruction
-    sections.push(`## NEXT ACTION\nChoose ONE action. If task is complete, use task_complete.`);
+    sections.push(`## NEXT ACTION
+BEFORE filling any input field, check the "Input Fields" section above to see if it's already filled with the correct value.
+If the field is already filled (filled: "..."), DO NOT fill it again - move to the next action.
+
+Choose ONE action. If task is complete, use task_complete.`);
 
     return sections.join('\n\n');
   }
@@ -305,7 +338,9 @@ Always prefer CSS selectors (like [data-browser-id="5"]) over text matching for 
             // Формируем детальный список конкретных ошибок для модели
             const errorList = invalidElements.map(el => {
               const label = el.text || el.placeholder || el.tagName;
+              const value = (el as any).value;
               const parts = [`"${label}"`];
+              if (value) parts.push(`value: "${value}"`);
               if ((el as any).ariaInvalid) parts.push('aria-invalid');
               if ((el as any).hasRedBorder) parts.push('red border');
               if ((el as any).errorMessage) parts.push(`msg: "${(el as any).errorMessage}"`);
@@ -316,11 +351,14 @@ Always prefer CSS selectors (like [data-browser-id="5"]) over text matching for 
 The page did not change because these REQUIRED FIELDS have errors:
 ${errorList}
 
-ACTION: You MUST fix these fields before attempting to submit again:
-1. For "required" errors: Fill in the field with appropriate data
-2. For "invalid format" (phone, email, etc.): Use the correct format
-3. For checkboxes: Click to check them
-After fixing each field, wait 500ms for validation to update.`;
+🚨 ANALYSIS: The field has a value entered ("${invalidElements[0].text || (invalidElements[0] as any).value || 'unknown'}"), but the validation is REJECTING it.
+
+ACTION: The field value you entered is WRONG or INCOMPLETE. Choose ONE strategy:
+1. **Check the error message** - it tells you what format is expected
+2. **Clear the field** - use Ctrl+A then press Delete, then try a different value
+3. **Use a different selector** - the field ID might have changed
+4. **Scroll down** - more instructions might be visible below
+NEVER fill the same field with the same value again - it will be rejected again!`;
           } else if (step.tool === 'click' && (step as any).parameters?.selector?.includes('submit') || (step as any).parameters?.text?.toLowerCase().includes('submit')) {
             resultMsg = `⚠️ WARNING: Submit/Publish click executed but the page state did not change.
 LIKELY CAUSES:
@@ -338,6 +376,24 @@ POSSIBLE REASONS:
 4. An error dialog appeared that needs to be closed
 
 ACTION: Review the accessibility tree. If validation errors are shown, fix them. Otherwise, try scrolling or closing any overlays.`;
+          } else if (step.tool === 'fill_input' && !step.pageChanged) {
+            // Проверяем - может быть, поле уже было заполнено до этого
+            const filledElement = pageState.elements?.find(e =>
+              (e as any).value === (step.parameters as any).value ||
+              e.selector === (step.parameters as any).selector
+            );
+            const alreadyFilled = filledElement && (filledElement as any).value;
+
+            if (alreadyFilled) {
+              resultMsg = `⚠️ STOP! The field "${this.getElementLabel(filledElement)}" is ALREADY filled with the value you just entered:
+  Current value: "${(filledElement as any).value}"
+
+  DO NOT fill this field again! It's already correct. Move to the next field or action instead.`;
+            } else {
+              resultMsg = `⚠️ Action "fill_input" executed, but no DOM changes were detected.
+  Note: The text might have been entered correctly without changing the page structure (common for login/password fields).
+  ACTION: Do not repeat this fill action. Try to click 'Enter', click the Submit button, or move to the next field.`;
+            }
           } else {
             resultMsg = `⚠️ Action had no detectable effect. Check if the element is visible or if a modal is blocking it.`;
           }

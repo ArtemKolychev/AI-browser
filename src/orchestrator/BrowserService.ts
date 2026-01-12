@@ -99,7 +99,7 @@ export class BrowserService {
       });
 
       // Wait a bit for any JS to render
-      await this.page!.waitForTimeout(500);
+      await this.randomDelay();
       await this.captureScreenshot(`navigate_${hostname}`);
 
       return { success: true, data: { url: finalUrl } };
@@ -165,7 +165,7 @@ export class BrowserService {
           classList: elementInfo.classList,
           id: elementInfo.id,
         });
-        await this.page!.waitForTimeout(300);
+        await this.randomDelay();
         return { success: true };
       }
     } catch (e) {
@@ -180,7 +180,7 @@ export class BrowserService {
         logger.debug(`Strategy 2: Scroll + click`, { selector, elementInfo });
 
         await element.scrollIntoViewIfNeeded();
-        await this.page!.waitForTimeout(200);
+        await this.randomDelay();
         await element.click({ timeout: 3000 });
         logger.info(`Scroll + click succeeded for selector: ${selector}`, { selector, ...elementInfo });
         return { success: true };
@@ -217,7 +217,7 @@ export class BrowserService {
 
       if (clicked) {
         logger.info(`JS click succeeded for selector: ${selector}`, { selector, ...elementInfo });
-        await this.page!.waitForTimeout(300);
+        await this.randomDelay();
         return { success: true };
       }
     } catch (e) {
@@ -549,6 +549,7 @@ export class BrowserService {
 
         if (elementInfo.found) {
           await this.page!.fill(selector, value, { timeout: 3000 });
+          await this.randomDelay();
           logger.info(`Standard fill succeeded for selector: ${selector}`, {
             selector,
             value: value.substring(0, 50),
@@ -567,7 +568,7 @@ export class BrowserService {
         const elementInfo = await this.getElementInfo(selector);
 
         await this.page!.click(selector, { timeout: 3000 });
-        await this.page!.waitForTimeout(100);
+        await this.randomDelay();
         await this.page!.keyboard.press('Control+a');
         await this.page!.keyboard.press('Backspace');
         await this.page!.keyboard.type(value, { delay: 30 });
@@ -592,7 +593,7 @@ export class BrowserService {
 
           if (box) {
             await this.page!.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-            await this.page!.waitForTimeout(150);
+            await this.randomDelay();
             await this.page!.keyboard.press('Control+a');
             await this.page!.keyboard.press('Backspace');
             await this.page!.keyboard.type(value, { delay: 30 });
@@ -616,7 +617,7 @@ export class BrowserService {
         const elementInfo = await this.getElementInfo(selector);
 
         await this.page!.click(selector, { clickCount: 3, timeout: 3000 });
-        await this.page!.waitForTimeout(100);
+        await this.randomDelay();
         await this.page!.keyboard.type(value, { delay: 30 });
         logger.info(`Triple click+type succeeded for selector: ${selector}`, {
           selector,
@@ -754,7 +755,7 @@ export class BrowserService {
           const box = await element.boundingBox();
           if (box) {
             await this.page!.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-            await this.page!.waitForTimeout(100);
+            await this.randomDelay();
             await this.page!.keyboard.press('Control+a');
             await this.page!.keyboard.press('Backspace');
             await this.page!.keyboard.type(value, { delay: 30 });
@@ -1043,7 +1044,7 @@ export class BrowserService {
         actualScroll: positionAfter - positionBefore,
       });
 
-      await this.page!.waitForTimeout(300);
+      await this.randomDelay();
       await this.captureScreenshot(`after_scroll_${direction}`);
 
       return { success: true };
@@ -1584,5 +1585,10 @@ export class BrowserService {
 
   private calculateHash(text: string): string {
     return crypto.createHash('md5').update(text).digest('hex');
+  }
+
+  //randomDelay 2-4 sec
+  private async randomDelay(): Promise<void> {
+    await this.page!.waitForTimeout (Math.random() * 2000 + 2000)
   }
 }
