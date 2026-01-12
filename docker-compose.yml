@@ -52,7 +52,7 @@ services:
 
       - LLM_API_URL=https://api.openai.com
       - LLM=OpenAIClient #OpenAIClient, OllamaClient or LLMClient
-      - LLM_MODEL_NAME=gpt-4o-mini
+      - LLM_MODEL_NAME=${LLM_OPENAI_MODEL:-gpt-4.1-nano}
     networks:
       - ai-browser-network
     command: bash -c "npm i && npm run dev"

@@ -5,6 +5,8 @@ export const AVAILABLE_TOOL_NAMES = [
   'upload_file',
   'get_screenshot',
   'get_page_content',
+  'get_form_fields',
+  'get_element_content',
   'scroll',
   'press_key',
   'wait',
@@ -25,6 +27,7 @@ export interface ToolDefinition {
   name: ToolName;
   description: string;
   parameters: ToolParameter[];
+  score?: number; // Preference score: higher = more preferred for certain tasks (1-10)
 }
 
 export interface ToolCall {
@@ -48,6 +51,7 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
     parameters: [
       { name: 'url', type: 'string', description: 'The URL to navigate to', required: true },
     ],
+    score: 8,
   },
   {
     name: 'click',
@@ -66,6 +70,7 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
         required: false,
       },
     ],
+    score: 7,
   },
   {
     name: 'fill_input',
@@ -79,6 +84,7 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
       },
       { name: 'value', type: 'string', description: 'Value to fill in the field', required: true },
     ],
+    score: 8,
   },
   {
     name: 'upload_file',
@@ -97,6 +103,7 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
         required: true,
       },
     ],
+    score: 8,
   },
   {
     name: 'get_screenshot',
@@ -115,6 +122,7 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
         required: false,
       },
     ],
+    score: 1,
   },
   {
     name: 'get_page_content',
@@ -127,6 +135,26 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
         required: true,
       },
     ],
+    score: 2,
+  },
+  {
+    name: 'get_form_fields',
+    description: 'Get all form fields (inputs, textareas, selects) with their metadata - efficient for form filling tasks',
+    parameters: [],
+    score: 9,
+  },
+  {
+    name: 'get_element_content',
+    description: 'Get cleaned HTML of specific element(s) without CSS, scripts, styles, comments - useful for understanding small sections',
+    parameters: [
+      {
+        name: 'selector',
+        type: 'string',
+        description: 'CSS selector of the element(s) to get content from. If not provided, gets minimal page HTML.',
+        required: false,
+      },
+    ],
+    score: 8,
   },
   {
     name: 'scroll',
@@ -135,6 +163,7 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
       { name: 'direction', type: 'string', description: 'Direction: up or down', required: true },
       { name: 'amount', type: 'number', description: 'Amount in pixels', required: false },
     ],
+    score: 6,
   },
   {
     name: 'press_key',
@@ -147,6 +176,7 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
         required: true,
       },
     ],
+    score: 6,
   },
   {
     name: 'wait',
@@ -155,6 +185,7 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
       { name: 'type', type: 'string', description: 'Wait type: time or selector', required: true },
       { name: 'value', type: 'string', description: 'Time in ms or CSS selector', required: true },
     ],
+    score: 5,
   },
   {
     name: 'task_complete',
@@ -169,6 +200,7 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
       { name: 'message', type: 'string', description: 'Completion message', required: true },
       { name: 'data', type: 'object', description: 'Optional result data', required: false },
     ],
+    score: 10,
   },
   {
     name: 'fill_by_label',
@@ -177,5 +209,6 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
       { name: 'label', type: 'string', description: 'Label text', required: true },
       { name: 'value', type: 'string', description: 'Value to fill', required: true },
     ],
+    score: 7,
   },
 ];

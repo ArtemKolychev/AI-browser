@@ -33,6 +33,12 @@ export class ToolExecutorService {
         case 'get_page_content':
           result = await this.executeGetPageContent(parameters);
           break;
+        case 'get_form_fields':
+          result = await this.executeGetFormFields();
+          break;
+        case 'get_element_content':
+          result = await this.executeGetElementContent(parameters);
+          break;
         case 'scroll':
           result = await this.executeScroll(parameters);
           break;
@@ -199,6 +205,15 @@ export class ToolExecutorService {
       });
     }
     return this.browserService.wait(parameters.type, parameters.value);
+  }
+
+  private executeGetFormFields(): Promise<ToolResult> {
+    return this.browserService.getFormFields();
+  }
+
+  private executeGetElementContent(parameters: Record<string, any>): Promise<ToolResult> {
+    const selector = parameters.selector;
+    return this.browserService.getElementContent(selector);
   }
 
   private executeTaskComplete(parameters: Record<string, any>): Promise<ToolResult> {

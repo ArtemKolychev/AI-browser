@@ -32,7 +32,7 @@ Before starting the main task, or if you feel "stuck":
 If you click a "Submit", "Publish" (Zveřejnit) or "Save" button and the page does not redirect:
 1. **Look for error messages:** Scan the page for red text, elements with "error" in class names, or ARIA alerts.
 2. **Read the error:** If you see "Field is required", "Invalid format" or "Povinné pole", fix that specific field instead of just clicking "Submit" again.
-3. **Check for missing fields:** Sometimes a click does nothing because a mandatory field was scrolled out of view.
+3. **Check for aria-invalid="true":** If an input or checkbox has aria-invalid="true", it MUST be fixed (clicked or filled) before clicking Submit again.
 
 ### Rule 4: PAGE STATE & NO-CHANGE LOOPS
 After a click or navigation, the page structure should change. 
@@ -183,11 +183,23 @@ Respond with EXACTLY ONE JSON tool call:
         };
         if (param.required) required.push(param.name);
       });
+
+      // Add score hint to description if available
+      let description = tool.description;
+      if (tool.score !== undefined) {
+        const scoreLabel =
+          tool.score >= 8 ? '⭐ Preferred' :
+          tool.score >= 6 ? '✓ Good' :
+          tool.score >= 4 ? 'Neutral' :
+          'Low priority';
+        description = `${description} [${scoreLabel}]`;
+      }
+
       return {
         type: 'function',
         function: {
           name: tool.name,
-          description: tool.description,
+          description,
           parameters: {
             type: 'object',
             properties,
@@ -229,7 +241,27 @@ Respond with EXACTLY ONE JSON tool call:
 
         // 3. Если успеха не было (страница не изменилась), расширяем системный ответ подсказками
         if (!step.error && (step as any).pageChanged === false) {
-          if (step.tool === 'click') {
+          // Ищем элементы с ошибками в текущем состоянии страницы
+          const invalidElements = pageState.elements?.filter(() => {
+            // Note: PageElement doesn't have attributes/textContent in the current schema
+            // This filter will need proper attribute detection once schema is extended
+            return false;
+          }) || [];
+
+          if (invalidElements.length > 0) {
+            // 2. Формируем список конкретных ошибок для модели
+            const errorList = invalidElements.map(el => {
+              const name = el.tagName;
+              const text = el.text?.trim().substring(0, 50) || "Element";
+              return `- ${name} (${text}): MARKED AS INVALID (RED BORDER)`;
+            }).join('\n');
+
+            resultMsg = `⚠️ STOP! The last action failed validation. 
+                 The page did not change because these elements have errors:
+                 ${errorList}
+                 
+                 ACTION: You must interact with these elements (e.g., check the checkbox or fix the input) before you can submit the form.`;
+          } else if (step.tool === 'click') {
             resultMsg = `⚠️ WARNING: Click executed but the page state/URL did not change.
                             POSSIBLE REASONS:
                             1. A cookie banner or overlay (like "Allow") intercepted the click.

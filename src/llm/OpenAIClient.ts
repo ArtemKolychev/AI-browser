@@ -137,6 +137,7 @@ export class OpenAIClient implements ILLMClient {
             parameters,
             reasoning: content || undefined,
           };
+          logger.debug('OpenAI returned native tool call', toolCall);
         }
       }
 

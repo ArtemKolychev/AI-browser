@@ -1387,6 +1387,97 @@ export class BrowserService {
     }
   }
 
+  // Get minimal HTML content (cleaned of CSS, styles, scripts, comments)
+  async getMinimalHTML(selector?: string): Promise<ToolResult> {
+    this.ensureInitialized();
+    try {
+      const minimalHtml = await this.page!.evaluate((sel: string | undefined) => {
+        let rootElement: Element | null = null;
+
+        if (sel) {
+          rootElement = document.querySelector(sel);
+          if (!rootElement) {
+            return null;
+          }
+        } else {
+          rootElement = document.body;
+        }
+
+        // Clone the element to avoid modifying the original DOM
+        const clone = rootElement.cloneNode(true) as Element;
+
+        // Remove script tags
+        clone.querySelectorAll('script').forEach(el => el.remove());
+
+        // Remove style tags
+        clone.querySelectorAll('style').forEach(el => el.remove());
+
+        // Remove all CSS comments, style attributes (keep inline important styles only)
+        clone.querySelectorAll('*').forEach(el => {
+          el.removeAttribute('style');
+          el.removeAttribute('class');
+        });
+
+        // Remove HTML comments
+        const walker = document.createTreeWalker(
+          clone,
+          NodeFilter.SHOW_COMMENT,
+          null
+        );
+        const commentsToRemove: Node[] = [];
+        let comment;
+        while ((comment = walker.nextNode())) {
+          commentsToRemove.push(comment);
+        }
+        commentsToRemove.forEach(c => c.parentNode?.removeChild(c));
+
+        // Remove link tags except canonical
+        clone.querySelectorAll('link').forEach(link => {
+          const rel = link.getAttribute('rel');
+          if (rel !== 'canonical') {
+            link.remove();
+          }
+        });
+
+        // Remove meta tags (except charset and viewport)
+        clone.querySelectorAll('meta').forEach(meta => {
+          const name = meta.getAttribute('name');
+          const charset = meta.getAttribute('charset');
+          if (!name && !charset) {
+            meta.remove();
+          }
+        });
+
+        return clone.outerHTML;
+      }, selector);
+
+      if (minimalHtml === null) {
+        return {
+          success: false,
+          error: `Element with selector "${selector}" not found`,
+        };
+      }
+
+      return { success: true, data: minimalHtml };
+    } catch (error) {
+      logger.error('Get minimal HTML failed', {
+        selector,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { success: false, error: (error as Error).message };
+    }
+  }
+
+  // Get element content (cleaned HTML)
+  async getElementContent(selector?: string): Promise<ToolResult> {
+    // If no selector provided, get minimal HTML of entire page
+    if (!selector) {
+      return this.getMinimalHTML();
+    }
+
+    return this.getMinimalHTML(selector);
+  }
+
   private calculateHash(text: string): string {
     return crypto.createHash('md5').update(text).digest('hex');
   }
