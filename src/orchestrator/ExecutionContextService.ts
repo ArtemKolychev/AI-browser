@@ -1,4 +1,4 @@
-import { logger } from '../logger';
+import {logger} from '../logger';
 
 interface TaskExecutionContext {
   failedActions: Set<string>;
@@ -57,6 +57,7 @@ export class ExecutionContextService {
     failedActions: string[];
     consecutiveFailures: number;
     isRecoveryMode: boolean;
+    noChangeWarning?: string;
   } {
     const ctx = this.taskContexts.get(taskId);
     if (!ctx) {

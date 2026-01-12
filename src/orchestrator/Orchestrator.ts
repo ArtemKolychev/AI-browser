@@ -1,12 +1,12 @@
-import { BrowserService } from './BrowserService';
-import { ILLMClient } from '../types/LLM';
-import { LLMFactory } from '../llm/LLMFactory';
-import { Task, CreateTaskRequest } from '../types/Task';
-import { logger } from '../logger';
-import { TaskManagerService } from './TaskManagerService';
-import { ExecutionContextService } from './ExecutionContextService';
-import { ToolExecutorService } from './ToolExecutorService';
-import { TaskExecutionService } from './TaskExecutionService';
+import {BrowserService} from './BrowserService';
+import {ILLMClient} from '../types/LLM';
+import {LLMFactory} from '../llm/LLMFactory';
+import {CreateTaskRequest, Task} from '../types/Task';
+import {logger} from '../logger';
+import {TaskManagerService} from './TaskManagerService';
+import {ExecutionContextService} from './ExecutionContextService';
+import {ToolExecutorService} from './ToolExecutorService';
+import {TaskExecutionService} from "./TaskExecutionService";
 
 /**
  * Orchestrator coordinates all services for task execution.
@@ -54,7 +54,7 @@ export class Orchestrator {
     const task = this.taskManager.createTask(request);
     this.executionContext.initializeContext(task.id);
 
-    this.taskExecutor.execute(task.id, request.debug || false).catch((error) => {
+    this.taskExecutor.execute(task.id, request.debug || false).catch((error: any) => {
       logger.error('Task execution failed', { taskId: task.id, error });
     });
 

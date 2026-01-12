@@ -1,4 +1,5 @@
-import { ToolName } from './Tool';
+import {ToolName} from './Tool';
+import {PageChangeResult} from "../orchestrator/PageChangeDetector";
 
 export enum TaskStatus {
   PENDING = 'pending',
@@ -19,6 +20,9 @@ export interface TaskStep {
   screenshot?: string;
   accessibilityTree?: string;
   structuralHash?: string;
+  pageChanged?: PageChangeResult['changed'];
+  pageChangeType?: PageChangeResult['changeType'];
+  pageChangeDetails?: PageChangeResult['details'];
 }
 
 export interface Task {
