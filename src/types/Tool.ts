@@ -1,3 +1,19 @@
+export const AVAILABLE_TOOL_NAMES = [
+  'navigate',
+  'click',
+  'fill_input',
+  'upload_file',
+  'get_screenshot',
+  'get_page_content',
+  'scroll',
+  'press_key',
+  'wait',
+  'task_complete',
+  'fill_by_label',
+] as const;
+
+export type ToolName = typeof AVAILABLE_TOOL_NAMES[number];
+
 export interface ToolParameter {
   name: string;
   type: 'string' | 'number' | 'boolean' | 'object';
@@ -6,13 +22,13 @@ export interface ToolParameter {
 }
 
 export interface ToolDefinition {
-  name: string;
+  name: ToolName;
   description: string;
   parameters: ToolParameter[];
 }
 
 export interface ToolCall {
-  tool: string;
+  tool: ToolName;
   parameters: Record<string, any>;
   reasoning?: string;
 }
@@ -117,6 +133,14 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
       { name: 'success', type: 'boolean', description: 'Whether the task succeeded', required: true },
       { name: 'message', type: 'string', description: 'Completion message', required: true },
       { name: 'data', type: 'object', description: 'Optional result data', required: false },
+    ],
+  },
+  {
+    name: 'fill_by_label',
+    description: 'Fill an input field by label',
+    parameters: [
+      { name: 'label', type: 'string', description: 'Label text', required: true },
+      { name: 'value', type: 'string', description: 'Value to fill', required: true },
     ],
   },
 ];

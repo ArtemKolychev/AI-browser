@@ -1,3 +1,5 @@
+import { ToolName } from './Tool';
+
 export interface LLMConfig {
   apiUrl: string;
   modelName: string;
@@ -29,7 +31,7 @@ export interface LLMTool {
 
 export interface LLMResponse {
   toolCall?: {
-    tool: string;
+    tool: ToolName;
     parameters: Record<string, any>;
     reasoning?: string;
   };

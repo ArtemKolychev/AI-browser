@@ -1,12 +1,12 @@
 import { BrowserService } from './BrowserService';
-import { ToolResult } from '../types/Tool';
+import { ToolResult, ToolName, AVAILABLE_TOOL_NAMES } from '../types/Tool';
 import { logger } from '../logger';
 
 export class ToolExecutorService {
   constructor(private browserService: BrowserService) {}
 
   async execute(
-    tool: string,
+    tool: ToolName,
     parameters: Record<string, any>
   ): Promise<ToolResult> {
     logger.debug('Executing tool', { tool, parameters });
@@ -36,7 +36,7 @@ export class ToolExecutorService {
         return this.executeTaskComplete(parameters);
       default:
         logger.error('Unknown tool', { tool });
-        return { success: false, error: `Unknown tool: ${tool}. Available tools: navigate, click, fill_input, fill_by_label, upload_file, scroll, press_key, wait, task_complete` };
+        return { success: false, error: `Unknown tool: ${tool}. Available tools: ${AVAILABLE_TOOL_NAMES.join(', ')}` };
     }
   }
 

@@ -1,3 +1,5 @@
+import { ToolName } from './Tool';
+
 export enum TaskStatus {
   PENDING = 'pending',
   RUNNING = 'running',
@@ -8,7 +10,7 @@ export enum TaskStatus {
 
 export interface TaskStep {
   stepNumber: number;
-  tool: string;
+  tool: ToolName | string;
   parameters: Record<string, any>;
   reasoning?: string;
   result?: any;
