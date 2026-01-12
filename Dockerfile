@@ -23,24 +23,6 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-# Copy package files
-COPY package*.json ./
-
-# Install Node.js dependencies
-RUN npm install
-
 # Install Playwright browsers
 RUN npx playwright install chromium
 RUN npx playwright install-deps chromium
-
-# Copy source code
-COPY . .
-
-# Build TypeScript
-RUN npm run build
-
-# Expose API port
-EXPOSE 3001
-
-# Start the application
-CMD ["npm", "start"]

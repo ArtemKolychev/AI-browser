@@ -1,7 +1,7 @@
 {
   "name": "ai-browser-agent",
-  "version": "1.0.0",
-  "description": "AI-powered browser automation agent with DeepSeek LLM",
+  "version": "0.0.1",
+  "description": "AI-powered browser automation agent with LLM",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
