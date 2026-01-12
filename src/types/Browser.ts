@@ -5,11 +5,21 @@ export interface PageElement {
   type?: string;
   placeholder?: string;
   role?: string;
+  ariaLabel?: string;
+  name?: string;
+  id?: string;
+  labelText?: string;
   visible: boolean;
   x: number;
   y: number;
   width: number;
   height: number;
+  // Validation error indicators
+  ariaInvalid?: boolean;
+  hasErrorMessage?: boolean;
+  errorMessage?: string;
+  hasRedBorder?: boolean;
+  validationStatus?: 'invalid' | 'valid' | 'none';
 }
 
 export interface PageState {

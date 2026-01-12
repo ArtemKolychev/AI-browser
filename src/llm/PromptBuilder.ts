@@ -29,10 +29,16 @@ Before starting the main task, or if you feel "stuck":
 3. **Action:** Click the "Accept" button immediately to clear the view before proceeding.
 
 ### Rule 3: FORM ERRORS & VALIDATION
-If you click a "Submit", "Publish" (Zveřejnit) or "Save" button and the page does not redirect:
-1. **Look for error messages:** Scan the page for red text, elements with "error" in class names, or ARIA alerts.
-2. **Read the error:** If you see "Field is required", "Invalid format" or "Povinné pole", fix that specific field instead of just clicking "Submit" again.
-3. **Check for aria-invalid="true":** If an input or checkbox has aria-invalid="true", it MUST be fixed (clicked or filled) before clicking Submit again.
+**CRITICAL:** Before submitting ANY form, check the accessibility tree for **VALIDATION ERRORS** section.
+If validation errors are present:
+1. **READ THE ERRORS:** Each error shows the field name, validation issue, and error message.
+2. **FIX THE FIELD:** Click on the field with the error and fix it:
+   - For "required" errors: Fill in the field with appropriate data
+   - For "invalid format" errors (phone, email, etc.): Enter data in the correct format
+   - For "aria-invalid=true" or "red border": These are definite errors that must be fixed
+   - For checkboxes that require checking: Click to check them
+3. **After fixing:** Wait 500ms for validation to update, then check the tree again
+4. **Never click Submit if there are validation errors** - the page will reject it and you'll waste a step.
 
 ### Rule 4: PAGE STATE & NO-CHANGE LOOPS
 After a click or navigation, the page structure should change. 
@@ -54,25 +60,36 @@ If an element is not found or not clickable:
 Always prefer CSS selectors (like [data-browser-id="5"]) over text matching for stability.
 
 ### Rule 8: COMPLETE THE TASK
-When the main goal is achieved (e.g., you see a "Success" message or the listing is live), call \`task_complete\` with \`success=true\`.
+1. When the main goal is achieved (e.g., you see a "Success" message or the listing is live), call \`task_complete\` with \`success=true\`.
+2. NEVER finish the task if you see any red borders or elements with aria-invalid='true'. Even if you filled all fields, a red border means the website rejected your input.
 
-## AVAILABLE TOOLS
-${AVAILABLE_TOOLS.map((t) => `- **${t.name}**: ${t.description}`).join('\n')}
-
-## RESPONSE FORMAT
-Respond with EXACTLY ONE JSON tool call:
-\`\`\`json
-{
-  "tool": "tool_name",
-  "parameters": { ... },
-  "reasoning": "Brief explanation of why this specific action was chosen"
-}
-\`\`\`
 `;
   }
-
+// ## AVAILABLE TOOLS
+//   ${AVAILABLE_TOOLS.map((t) => `- **${t.name}**: ${t.description}`).join('\n')}
+//
+// ## RESPONSE FORMAT
+// Respond with EXACTLY ONE JSON tool call:
+// \`\`\`json
+// {
+//   "tool": "tool_name",
+//   "parameters": { ... },
+//   "reasoning": "Brief explanation of why this specific action was chosen"
+// }
+// \`\`\`
   private static getElementLabel(el: PageElement): string {
     return el.text || el.placeholder || el.role || el.tagName || 'unnamed';
+  }
+
+  /**
+   * Сжатое представление старых шагов (более 3 шагов назад)
+   * Формат: "✓ Step N: action_name → result"
+   */
+  private static formatCompactStep(step: TaskStep): string {
+    const status = step.error ? '❌' : '✓';
+    const actionName = step.tool;
+    const result = step.error ? `error: ${step.error.substring(0, 40)}` : 'success';
+    return `${status} Step ${step.stepNumber}: ${actionName} → ${result}`;
   }
 
   /**
@@ -106,10 +123,27 @@ Respond with EXACTLY ONE JSON tool call:
       sections.push(`## 🚨 RECOVERY MODE - ${context.consecutiveFailures} FAILURES\nTry: 1. Scroll, 2. Open menus, 3. Wait, 4. Analyze page content.`);
     }
 
-    // 3. History with State Analysis
+    // 3. History with optimized token usage
+    // Send only last 6 steps, with old ones (>4) in compact format
     if (previousSteps.length > 0) {
       const stateSensitiveTools = ['click', 'navigate', 'scroll', 'press_key'];
-      const historyLines = previousSteps.slice(-8).map((step, idx, array) => {
+      const recentStepsCount = 4;
+      const historyLines: string[] = [];
+
+      // Compact format for older steps (token optimization)
+      if (previousSteps.length > recentStepsCount) {
+        const oldSteps = previousSteps.slice(0, -recentStepsCount);
+        const compactSummary = oldSteps.map(step =>
+          this.formatCompactStep(step)
+        ).join('\n');
+        historyLines.push(`[Earlier ${oldSteps.length} steps - compact view]`);
+        historyLines.push(compactSummary);
+        historyLines.push(''); // Separator
+      }
+
+      // Detailed format for recent steps
+      const recentSteps = previousSteps.slice(-recentStepsCount);
+      const detailLines = recentSteps.map((step, idx, array) => {
         const params = step.parameters ? JSON.stringify(step.parameters) : '{}';
 
         let status = step.error ? '❌' : '✓';
@@ -131,6 +165,8 @@ Respond with EXACTLY ONE JSON tool call:
 
         return `${status} Step ${step.stepNumber}: ${step.tool}(${params})${extraInfo}`;
       });
+      historyLines.push(...detailLines);
+
       sections.push(`## PREVIOUS STEPS\n${historyLines.join('\n')}`);
     } else {
       sections.push(`## PREVIOUS STEPS\nNone yet.`);
@@ -139,15 +175,30 @@ Respond with EXACTLY ONE JSON tool call:
     // 4. Current Page Info
     sections.push(`## CURRENT PAGE\nURL: ${pageState.url}\nTitle: ${pageState.title}`);
 
-    // 5. Interactive Elements Quick Reference
+    // 5. Interactive Elements Quick Reference (token-optimized)
     if (pageState.elements && pageState.elements.length > 0) {
+      // Separate elements by validation status
+      const invalidElements = pageState.elements.filter(e => (e as any).validationStatus === 'invalid');
       const clickable = pageState.elements.filter(e =>
         ['button', 'a'].includes(e.tagName) || e.role === 'button' || e.role === 'link' || e.type === 'checkbox'
-      ).slice(0, 12);
+      ).slice(0, 6); // Reduced from 12 to 6 for token optimization
 
       const inputs = pageState.elements.filter(e =>
         ['input', 'textarea'].includes(e.tagName) || e.role === 'textbox'
-      ).slice(0, 8);
+      ).slice(0, 5); // Reduced from 8 to 5 for token optimization
+
+      // Show validation errors FIRST - these need immediate attention
+      if (invalidElements.length > 0) {
+        const errorList = invalidElements.map(e => {
+          const label = this.getElementLabel(e);
+          const parts = [`"${label}"`];
+          if ((e as any).ariaInvalid) parts.push('aria-invalid=true');
+          if ((e as any).hasRedBorder) parts.push('red border');
+          if ((e as any).errorMessage) parts.push(`error: "${(e as any).errorMessage}"`);
+          return `  - ${parts.join(', ')} → ${e.selector}`;
+        }).join('\n');
+        sections.push(`### ⚠️ VALIDATION ERRORS (FIX THESE FIRST)\n${errorList}`);
+      }
 
       if (clickable.length > 0) {
         const list = clickable.map(e => `  - "${this.getElementLabel(e)}"${e.type ? ` [${e.type}]` : ''} → ${e.selector}`).join('\n');
@@ -212,6 +263,8 @@ Respond with EXACTLY ONE JSON tool call:
 
   /**
    * Сборка сообщений в формате диалога
+   * Оптимизация: отправляем полный диалог только для последних 4 шагов,
+   * старые шаги упоминаются в компактном формате в основном промпте
    */
   static buildMessages(
     taskDescription: string,
@@ -223,9 +276,13 @@ Respond with EXACTLY ONE JSON tool call:
       {role: 'system', content: this.buildSystemPrompt()},
     ];
 
-    // Добавляем историю как диалог (помогает LLM лучше понимать контекст прогресса)
-    if (previousSteps.length > 0) {
-      previousSteps.slice(-6).forEach((step) => {
+    // Оптимизация: отправляем только последние 4 шага в диалоговом формате
+    // Старые шаги будут отправлены в компактном формате в buildUserPrompt
+    const recentStepsCount = 4;
+    const dialogSteps = previousSteps.slice(-recentStepsCount);
+
+    if (dialogSteps.length > 0) {
+      dialogSteps.forEach((step) => {
         // 1. Сначала добавляем то, что агент РЕАЛЬНО ответил на прошлом шаге (его оригинальный reasoning)
         messages.push({
           role: 'assistant',
@@ -241,34 +298,46 @@ Respond with EXACTLY ONE JSON tool call:
 
         // 3. Если успеха не было (страница не изменилась), расширяем системный ответ подсказками
         if (!step.error && (step as any).pageChanged === false) {
-          // Ищем элементы с ошибками в текущем состоянии страницы
-          const invalidElements = pageState.elements?.filter(() => {
-            // Note: PageElement doesn't have attributes/textContent in the current schema
-            // This filter will need proper attribute detection once schema is extended
-            return false;
-          }) || [];
+          // Ищем элементы с ошибками валидации в текущем состоянии страницы
+          const invalidElements = pageState.elements?.filter(e => (e as any).validationStatus === 'invalid') || [];
 
           if (invalidElements.length > 0) {
-            // 2. Формируем список конкретных ошибок для модели
+            // Формируем детальный список конкретных ошибок для модели
             const errorList = invalidElements.map(el => {
-              const name = el.tagName;
-              const text = el.text?.trim().substring(0, 50) || "Element";
-              return `- ${name} (${text}): MARKED AS INVALID (RED BORDER)`;
+              const label = el.text || el.placeholder || el.tagName;
+              const parts = [`"${label}"`];
+              if ((el as any).ariaInvalid) parts.push('aria-invalid');
+              if ((el as any).hasRedBorder) parts.push('red border');
+              if ((el as any).errorMessage) parts.push(`msg: "${(el as any).errorMessage}"`);
+              return `- ${parts.join(', ')} [${el.selector}]`;
             }).join('\n');
 
-            resultMsg = `⚠️ STOP! The last action failed validation. 
-                 The page did not change because these elements have errors:
-                 ${errorList}
-                 
-                 ACTION: You must interact with these elements (e.g., check the checkbox or fix the input) before you can submit the form.`;
+            resultMsg = `⚠️ STOP! Form validation failed.
+The page did not change because these REQUIRED FIELDS have errors:
+${errorList}
+
+ACTION: You MUST fix these fields before attempting to submit again:
+1. For "required" errors: Fill in the field with appropriate data
+2. For "invalid format" (phone, email, etc.): Use the correct format
+3. For checkboxes: Click to check them
+After fixing each field, wait 500ms for validation to update.`;
+          } else if (step.tool === 'click' && (step as any).parameters?.selector?.includes('submit') || (step as any).parameters?.text?.toLowerCase().includes('submit')) {
+            resultMsg = `⚠️ WARNING: Submit/Publish click executed but the page state did not change.
+LIKELY CAUSES:
+1. **Form has validation errors** - Check the accessibility tree for ⚠️ VALIDATION ERRORS section
+2. A cookie banner or overlay (like "Allow" or "Accept") intercepted the click
+3. A field requires data in a specific format (phone number, email, etc.)
+
+ACTION: Look at the "VALIDATION ERRORS" section in the accessibility tree above. Fix any marked fields before clicking Submit again.`;
           } else if (step.tool === 'click') {
             resultMsg = `⚠️ WARNING: Click executed but the page state/URL did not change.
-                            POSSIBLE REASONS:
-                            1. A cookie banner or overlay (like "Allow") intercepted the click.
-                            2. Form validation errors appeared (red text or "required" labels).
-                            3. The button is disabled or requires another field.
-                            
-                            ACTION: Look at the screenshot for RED TEXT or POPUPS. Fix errors or close banners before clicking again.`;
+POSSIBLE REASONS:
+1. A cookie banner or overlay blocked the interaction
+2. Form validation errors appeared - check the accessibility tree
+3. The button is disabled or requires another field to be filled
+4. An error dialog appeared that needs to be closed
+
+ACTION: Review the accessibility tree. If validation errors are shown, fix them. Otherwise, try scrolling or closing any overlays.`;
           } else {
             resultMsg = `⚠️ Action had no detectable effect. Check if the element is visible or if a modal is blocking it.`;
           }
@@ -278,7 +347,7 @@ Respond with EXACTLY ONE JSON tool call:
       });
     }
 
-    // Финальный промпт со всеми данными
+    // Финальный промпт со всеми данными (включает компактную историю старых шагов)
     messages.push({
       role: 'user',
       content: this.buildUserPrompt(taskDescription, pageState, previousSteps, context),

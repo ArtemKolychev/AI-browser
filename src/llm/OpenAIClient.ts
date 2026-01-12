@@ -12,7 +12,7 @@ export class OpenAIClient implements ILLMClient {
   constructor(openAIConfig?: Partial<LLMConfig>) {
     this.config = {
       apiUrl: openAIConfig?.apiUrl || 'https://api.openai.com',
-      modelName: openAIConfig?.modelName || 'gpt-4.1-mini',
+      modelName: openAIConfig?.modelName || config.llm.modelName || 'gpt-4.1-nano',
       maxTokens: openAIConfig?.maxTokens || config.llm.maxTokens,
       temperature: openAIConfig?.temperature || config.llm.temperature,
       timeoutMs: openAIConfig?.timeoutMs || config.task.timeoutMs,

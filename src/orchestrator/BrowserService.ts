@@ -1268,6 +1268,35 @@ export class BrowserService {
         .filter((item): item is { el: Element; rect: DOMRect } => item !== null)
         .slice(0, 150);
 
+      // First pass: check for form-level validation errors
+      const formLevelErrors: Set<string> = new Set();
+      const allContainers = new Set<HTMLElement>();
+
+      // Collect all form containers and check for validation errors
+      for (const item of visibleNodes) {
+        const el = item.el as HTMLElement;
+        const container = el.closest('form') || el.closest('[role="form"]') || el.closest('fieldset');
+        if (container) {
+          allContainers.add(container);
+        }
+      }
+
+      // Check each container for form-level error messages
+      for (const container of allContainers) {
+        const errorElements = container.querySelectorAll('[role="alert"], .error, .error-message, [class*="error"], [class*="Error"], [class*="invalid"], [aria-live="polite"], [aria-live="assertive"]');
+        let hasFormError = false;
+        Array.from(errorElements).forEach((errorEl) => {
+          const errorText = errorEl.textContent?.trim().toLowerCase() || '';
+          // Check if it's a form-level error (not field-specific)
+          if (errorText.length > 0 && !errorText.includes('this field') && !errorText.includes('this input')) {
+            hasFormError = true;
+          }
+        });
+        if (hasFormError) {
+          formLevelErrors.add(container.className);
+        }
+      }
+
       const discovered = visibleNodes.map((item, idx) => {
         const el = item.el as HTMLElement;
         const browserId = idx.toString();
@@ -1293,6 +1322,46 @@ export class BrowserService {
         let text = el.innerText?.trim().slice(0, 100) || '';
         if (!text && inputEl.value) text = `value: ${inputEl.value.slice(0, 50)}`;
 
+        // Validation error detection
+        const ariaInvalid = el.getAttribute('aria-invalid') === 'true';
+
+        // Check for red border (common error indicator)
+        const style = window.getComputedStyle(el);
+        const borderColor = style.borderColor || '';
+        const hasRedBorder = borderColor.toLowerCase().includes('red') ||
+                             borderColor.toLowerCase().includes('rgb(255, 0') ||
+                             el.classList.toString().toLowerCase().includes('error') ||
+                             el.classList.toString().toLowerCase().includes('invalid');
+
+        // Find error message near the element
+        let errorMessage = '';
+        let hasErrorMessage = false;
+        const container = el.closest('div, fieldset, form') || el.parentElement;
+        if (container) {
+          // Look for error messages in common locations
+          const errorElement = container.querySelector(
+            '[role="alert"], .error, .error-message, [class*="error"], [class*="Error"], [class*="invalid"]'
+          );
+          if (errorElement) {
+            errorMessage = errorElement.textContent?.trim().slice(0, 100) || '';
+            hasErrorMessage = errorMessage.length > 0;
+          }
+        }
+
+        // If there's a form-level error and this is an empty input field, mark it as invalid
+        let isInvalidDueToFormError = false;
+        if (formLevelErrors.size > 0 && ['input', 'textarea'].includes(el.tagName.toLowerCase())) {
+          const inputValue = inputEl.value?.trim() || '';
+          // Mark empty required fields or any empty input when form has errors
+          if (inputValue.length === 0) {
+            isInvalidDueToFormError = true;
+            if (!errorMessage) {
+              errorMessage = 'This field is required';
+              hasErrorMessage = true;
+            }
+          }
+        }
+
         return {
           selector: `[data-browser-id="${browserId}"]`,
           tagName: el.tagName.toLowerCase(),
@@ -1309,7 +1378,12 @@ export class BrowserService {
           y: item.rect.y,
           width: item.rect.width,
           height: item.rect.height,
-        };
+          ariaInvalid,
+          hasRedBorder,
+          errorMessage,
+          hasErrorMessage,
+          validationStatus: ariaInvalid || hasRedBorder || isInvalidDueToFormError ? 'invalid' : (hasErrorMessage ? 'invalid' : 'none'),
+        } as PageElement;
       });
 
       const accessibilityTree = discovered
@@ -1322,6 +1396,12 @@ export class BrowserService {
           if (el.labelText) parts.push(`label: "${el.labelText}"`);
           if (el.name) parts.push(`name: "${el.name}"`);
           if (el.text && el.text !== el.placeholder) parts.push(`"${el.text}"`);
+
+          // Add validation error indicators
+          if ((el as any).ariaInvalid) parts.push('⚠️ INVALID');
+          if ((el as any).hasRedBorder) parts.push('🔴 RED_BORDER');
+          if ((el as any).errorMessage) parts.push(`ERROR: "${(el as any).errorMessage}"`);
+
           parts.push(`selector: ${el.selector}`);
           return parts.join(' ');
         })
