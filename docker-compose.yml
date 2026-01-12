@@ -1,0 +1,80 @@
+services:
+  # DeepSeek LLM Service (using llama.cpp for CPU inference)
+  deepseek-llm:
+    build:
+      context: ./docker/llama-cpp
+      dockerfile: Dockerfile
+    container_name: deepseek-llm
+    volumes:
+      - ./models:/models
+    command: >
+      -m /models/DeepSeek-R1-Distill-Qwen-7B-Q6_K.gguf
+      --host 0.0.0.0
+      --port 8000
+      -c 8192
+      -ngl 0
+    ports:
+      - "8000:8000"
+    networks:
+      - ai-browser-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    # Uncomment below if you have NVIDIA GPU
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # AI Browser Agent Service
+  ai-browser:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-3001}:3001"
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=3001
+      - BROWSER_HEADLESS=${BROWSER_HEADLESS:-true}
+      - MAX_TASK_STEPS=${MAX_TASK_STEPS:-20}
+      - TASK_TIMEOUT_MS=${TASK_TIMEOUT_MS:-300000}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - DEBUG_MODE=${DEBUG_MODE:-false}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+
+      - LLM_API_URL=https://api.openai.com
+      - LLM=OpenAIClient #OpenAIClient, OllamaClient or LLMClient
+    networks:
+      - ai-browser-network
+    depends_on:
+      deepseek-llm:
+        condition: service_healthy
+    volumes:
+      # Mount source code for development
+      - ./src:/app/src
+      - ./screenshots:/app/screenshots
+      - ./logs:/app/logs
+      # Prevent overwriting node_modules
+      - /app/node_modules
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  ai-browser-network:
+    driver: bridge
+
+volumes:
+  models:
+    driver: local

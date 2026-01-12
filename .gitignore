@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.local
+screenshots
+logs
+*.log
+.DS_Store
+models/*.gguf
+coverage
+.vscode
+.idea

@@ -1,0 +1,94 @@
+import winston from 'winston';
+import { config } from './config';
+
+// Safe JSON stringify that handles circular references
+function safeStringify(obj: any, indent?: number): string {
+  const seen = new WeakSet();
+  return JSON.stringify(obj, (key, value) => {
+    // Skip problematic keys from axios errors
+    if (['socket', 'request', 'response', 'config', '_httpMessage'].includes(key)) {
+      return undefined;
+    }
+    // Handle circular references
+    if (typeof value === 'object' && value !== null) {
+      if (seen.has(value)) {
+        return '[Circular]';
+      }
+      seen.add(value);
+    }
+    // Handle Error objects
+    if (value instanceof Error) {
+      return {
+        name: value.name,
+        message: value.message,
+        stack: value.stack
+      };
+    }
+    return value;
+  }, indent);
+}
+
+const logFormat = winston.format.combine(
+  winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
+  winston.format.errors({ stack: true }),
+  winston.format.splat(),
+  winston.format.json()
+);
+
+export const logger = winston.createLogger({
+  level: config.logging.level,
+  format: logFormat,
+  transports: [
+    new winston.transports.Console({
+      format: winston.format.combine(
+        winston.format.colorize(),
+        winston.format.printf(({ timestamp, level, message, ...meta }) => {
+          let msg = `${timestamp} [${level}]: ${message}`;
+          if (Object.keys(meta).length > 0) {
+            try {
+              msg += ` ${safeStringify(meta)}`;
+            } catch (e) {
+              msg += ` [Error serializing: ${e}]`;
+            }
+          }
+          return msg;
+        })
+      ),
+    }),
+    new winston.transports.File({
+      filename: `${config.storage.logsDir}/error.log`,
+      level: 'error',
+      format: winston.format.combine(
+        winston.format.timestamp(),
+        winston.format.printf(({ timestamp, level, message, ...meta }) => {
+          let metaStr = '';
+          if (Object.keys(meta).length > 0) {
+            try {
+              metaStr = ` ${safeStringify(meta)}`;
+            } catch (e) {
+              metaStr = ' [Serialization error]';
+            }
+          }
+          return JSON.stringify({ timestamp, level, message, ...JSON.parse(metaStr || '{}') });
+        })
+      ),
+    }),
+    new winston.transports.File({
+      filename: `${config.storage.logsDir}/combined.log`,
+      format: winston.format.combine(
+        winston.format.timestamp(),
+        winston.format.printf(({ timestamp, level, message, ...meta }) => {
+          const safeObj: any = { timestamp, level, message };
+          if (Object.keys(meta).length > 0) {
+            try {
+              Object.assign(safeObj, JSON.parse(safeStringify(meta)));
+            } catch (e) {
+              safeObj.metaError = 'Serialization failed';
+            }
+          }
+          return JSON.stringify(safeObj);
+        })
+      ),
+    }),
+  ],
+});
