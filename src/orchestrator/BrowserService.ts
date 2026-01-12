@@ -1,8 +1,8 @@
-import { chromium, Browser, Page, BrowserContext } from 'playwright';
-import { BrowserConfig, PageElement, PageState } from '../types/Browser';
-import { ToolResult } from '../types/Tool';
-import { logger } from '../logger';
-import { config } from '../config';
+import {Browser, BrowserContext, chromium, Page} from 'playwright';
+import {BrowserConfig, PageElement, PageState} from '../types/Browser';
+import {ToolResult} from '../types/Tool';
+import {logger} from '../logger';
+import {config} from '../config';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as crypto from 'crypto';
@@ -78,14 +78,37 @@ export class BrowserService {
   async navigate(url: string): Promise<ToolResult> {
     this.ensureInitialized();
     try {
-      logger.info(`Navigating to ${url}`);
-      await this.page!.goto(url, { waitUntil: 'networkidle' });
+      logger.debug(`Starting navigation to: ${url}`);
+
+      const startTime = Date.now();
+      const urlObj = new URL(url);
+      const hostname = urlObj.hostname;
+
+      const response = await this.page!.goto(url, { waitUntil: 'networkidle' });
+      const navigationDuration = Date.now() - startTime;
+
+      const statusCode = response?.status();
+      const finalUrl = this.page!.url();
+
+      logger.info(`Navigation succeeded`, {
+        targetUrl: url,
+        finalUrl,
+        hostname,
+        statusCode,
+        duration: navigationDuration,
+      });
+
       // Wait a bit for any JS to render
       await this.page!.waitForTimeout(500);
-      await this.captureScreenshot(`navigate_${new URL(url).hostname}`);
-      return { success: true, data: { url: this.page!.url() } };
+      await this.captureScreenshot(`navigate_${hostname}`);
+
+      return { success: true, data: { url: finalUrl } };
     } catch (error) {
-      logger.error('Navigation failed', { error, url });
+      logger.error('Navigation operation failed', {
+        url,
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      });
       return { success: false, error: (error as Error).message };
     }
   }
@@ -126,43 +149,63 @@ export class BrowserService {
 
   // Click by CSS selector with multiple strategies
   private async clickBySelector(selector: string): Promise<ToolResult> {
-    logger.info(`Clicking element: ${selector}`);
+    logger.debug(`Starting click operation for selector: ${selector}`);
 
     // Strategy 1: Direct click
     try {
-      await this.page!.click(selector, { timeout: 5000 });
-      logger.info(`Direct click succeeded: ${selector}`);
-      await this.page!.waitForTimeout(300);
-      return { success: true };
+      const elementInfo = await this.getElementInfo(selector);
+      logger.debug(`Strategy 1: Direct click - element found: ${elementInfo.found}`, { selector, elementInfo });
+
+      if (elementInfo.found) {
+        await this.page!.click(selector, { timeout: 5000 });
+        logger.info(`Direct click succeeded for selector: ${selector}`, {
+          selector,
+          element: elementInfo.html,
+          tagName: elementInfo.tagName,
+          classList: elementInfo.classList,
+          id: elementInfo.id,
+        });
+        await this.page!.waitForTimeout(300);
+        return { success: true };
+      }
     } catch (e) {
-      logger.warn(`Direct click failed, trying alternatives...`);
+      logger.debug(`Direct click failed for selector: ${selector}`, { error: (e as Error).message });
     }
 
     // Strategy 2: Scroll into view + click
     try {
       const element = await this.page!.$(selector);
       if (element) {
+        const elementInfo = await this.getElementInfo(selector);
+        logger.debug(`Strategy 2: Scroll + click`, { selector, elementInfo });
+
         await element.scrollIntoViewIfNeeded();
         await this.page!.waitForTimeout(200);
         await element.click({ timeout: 3000 });
-        logger.info(`Scroll + click succeeded: ${selector}`);
+        logger.info(`Scroll + click succeeded for selector: ${selector}`, { selector, ...elementInfo });
         return { success: true };
       }
     } catch (e) {
-      logger.warn(`Scroll + click failed`);
+      logger.debug(`Scroll + click failed`, { error: (e as Error).message });
     }
 
     // Strategy 3: Force click (bypasses actionability checks)
     try {
+      logger.debug(`Strategy 3: Force click`, { selector });
+      const elementInfo = await this.getElementInfo(selector);
+
       await this.page!.click(selector, { force: true, timeout: 5000 });
-      logger.info(`Force click succeeded: ${selector}`);
+      logger.info(`Force click succeeded for selector: ${selector}`, { selector, ...elementInfo });
       return { success: true };
     } catch (e) {
-      logger.warn(`Force click failed, trying JS click...`);
+      logger.debug(`Force click failed`, { error: (e as Error).message });
     }
 
     // Strategy 4: JavaScript click
     try {
+      logger.debug(`Strategy 4: JavaScript click`, { selector });
+      const elementInfo = await this.getElementInfo(selector);
+
       const clicked = await this.page!.evaluate((sel) => {
         const el = document.querySelector(sel) as HTMLElement;
         if (el) {
@@ -173,96 +216,170 @@ export class BrowserService {
       }, selector);
 
       if (clicked) {
-        logger.info(`JS click succeeded: ${selector}`);
+        logger.info(`JS click succeeded for selector: ${selector}`, { selector, ...elementInfo });
         await this.page!.waitForTimeout(300);
         return { success: true };
       }
     } catch (e) {
-      logger.warn(`JS click failed, trying coordinates...`);
+      logger.debug(`JS click failed`, { error: (e as Error).message });
     }
 
     // Strategy 5: Click by coordinates
     try {
+      logger.debug(`Strategy 5: Click by coordinates`, { selector });
       const element = await this.page!.$(selector);
       if (element) {
         const box = await element.boundingBox();
         if (box) {
+          const elementInfo = await this.getElementInfo(selector);
           await this.page!.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-          logger.info(`Coordinate click succeeded: ${selector}`);
+          logger.info(`Coordinate click succeeded for selector: ${selector}`, {
+            selector,
+            coordinates: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+            ...elementInfo,
+          });
           return { success: true };
         }
       }
     } catch (e) {
-      logger.warn(`Coordinate click failed`);
+      logger.debug(`Coordinate click failed`, { error: (e as Error).message });
     }
 
-    return {
-      success: false,
-      error: `All click strategies failed for selector: ${selector}. Element may not exist or be interactable.`,
-    };
+    const elementInfo = await this.getElementInfo(selector);
+    const errorMsg = `All click strategies failed for selector: ${selector}. Element may not exist or be interactable.`;
+
+    logger.error(errorMsg, {
+      selector,
+      elementFound: elementInfo.found,
+      elementInfo: elementInfo.found ? elementInfo : 'Element not found',
+    });
+
+    return { success: false, error: errorMsg };
+  }
+
+  // Helper: Get detailed element information for logging
+  private async getElementInfo(selector: string): Promise<any> {
+    try {
+      return await this.page!.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) {
+          return { found: false };
+        }
+
+        const htmlEl = el as HTMLElement;
+        const rect = htmlEl.getBoundingClientRect();
+
+        return {
+          found: true,
+          tagName: el.tagName,
+          id: el.id || null,
+          classList: Array.from(el.classList),
+          html: el.outerHTML.substring(0, 200), // First 200 chars
+          textContent: htmlEl.textContent?.substring(0, 100) || null,
+          isVisible: rect.width > 0 && rect.height > 0,
+          position: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
+          isClickable: htmlEl.offsetParent !== null,
+        };
+      }, selector);
+    } catch (error) {
+      logger.debug(`Failed to get element info for ${selector}`, { error: (error as Error).message });
+      return { found: false };
+    }
   }
 
   // IMPROVED: Click by text with fuzzy matching and alternative search
   private async clickByText(text: string): Promise<ToolResult> {
-    logger.info(`Clicking element with text: ${text}`);
+    logger.debug(`Starting click by text operation: "${text}"`);
 
     // Strategy 1: Exact text match
     try {
+      logger.debug(`Strategy 1: Exact text match for: "${text}"`);
       const exactLocator = this.page!.locator(`text="${text}"`).first();
-      if ((await exactLocator.count()) > 0) {
+      const count = await exactLocator.count();
+
+      if (count > 0) {
+        const elementInfo = await this.page!.evaluate((searchText) => {
+          const el = Array.from(document.querySelectorAll('*')).find(
+            (e) => e.textContent?.trim() === searchText
+          ) as HTMLElement | undefined;
+          if (!el) return { found: false };
+          return {
+            found: true,
+            tagName: el.tagName,
+            html: el.outerHTML.substring(0, 200),
+            textContent: el.textContent?.substring(0, 100),
+          };
+        }, text);
+
         await exactLocator.scrollIntoViewIfNeeded();
         await exactLocator.click({ timeout: 3000 });
-        logger.info(`Exact text click succeeded: ${text}`);
+        logger.info(`Exact text click succeeded for: "${text}"`, {
+          text,
+          matchCount: count,
+          ...elementInfo,
+        });
         return { success: true };
       }
     } catch (e) {
-      logger.warn(`Exact text click failed`);
+      logger.debug(`Exact text click failed for: "${text}"`, { error: (e as Error).message });
     }
 
     // Strategy 2: Case-insensitive text match
     try {
+      logger.debug(`Strategy 2: Case-insensitive text match for: "${text}"`);
       const ciLocator = this.page!.locator(`text=${text}`).first();
-      if ((await ciLocator.count()) > 0) {
+      const count = await ciLocator.count();
+
+      if (count > 0) {
         await ciLocator.scrollIntoViewIfNeeded();
         await ciLocator.click({ timeout: 3000 });
-        logger.info(`Case-insensitive text click succeeded: ${text}`);
+        logger.info(`Case-insensitive text click succeeded for: "${text}"`, { text, matchCount: count });
         return { success: true };
       }
     } catch (e) {
-      logger.warn(`Case-insensitive text click failed`);
+      logger.debug(`Case-insensitive text click failed`, { error: (e as Error).message });
     }
 
     // Strategy 3: Role-based search (buttons, links)
     try {
+      logger.debug(`Strategy 3: Button role search for: "${text}"`);
       const buttonLocator = this.page!.getByRole('button', { name: text }).first();
-      if ((await buttonLocator.count()) > 0) {
+      const buttonCount = await buttonLocator.count();
+
+      if (buttonCount > 0) {
         await buttonLocator.scrollIntoViewIfNeeded();
         await buttonLocator.click({ timeout: 3000 });
-        logger.info(`Button role click succeeded: ${text}`);
+        logger.info(`Button role click succeeded for: "${text}"`, { text, matchCount: buttonCount });
         return { success: true };
       }
     } catch (e) {
-      logger.warn(`Button role click failed`);
+      logger.debug(`Button role click failed`, { error: (e as Error).message });
     }
 
     try {
+      logger.debug(`Strategy 3b: Link role search for: "${text}"`);
       const linkLocator = this.page!.getByRole('link', { name: text }).first();
-      if ((await linkLocator.count()) > 0) {
+      const linkCount = await linkLocator.count();
+
+      if (linkCount > 0) {
         await linkLocator.scrollIntoViewIfNeeded();
         await linkLocator.click({ timeout: 3000 });
-        logger.info(`Link role click succeeded: ${text}`);
+        logger.info(`Link role click succeeded for: "${text}"`, { text, matchCount: linkCount });
         return { success: true };
       }
     } catch (e) {
-      logger.warn(`Link role click failed`);
+      logger.debug(`Link role click failed`, { error: (e as Error).message });
     }
 
     // Strategy 4: Partial text match (contains)
     try {
+      logger.debug(`Strategy 4: Partial text match for: "${text}"`);
       const partialLocator = this.page!.locator(`*:has-text("${text}")`).first();
-      if ((await partialLocator.count()) > 0) {
+      const count = await partialLocator.count();
+
+      if (count > 0) {
         // Find the most specific (smallest) element containing this text
-        const element = await this.page!.evaluate((searchText) => {
+        const result = await this.page!.evaluate((searchText) => {
           const elements = Array.from(document.querySelectorAll('*'));
           let bestMatch: HTMLElement | null = null;
           let smallestArea = Infinity;
@@ -290,22 +407,27 @@ export class BrowserService {
               clickable = clickable.parentElement;
             }
             (clickable || bestMatch).click();
-            return true;
+            return {
+              success: true,
+              tagName: (clickable || bestMatch).tagName,
+              html: (clickable || bestMatch).outerHTML.substring(0, 200),
+            };
           }
-          return false;
+          return { success: false };
         }, text);
 
-        if (element) {
-          logger.info(`Partial text match click succeeded: ${text}`);
+        if (result.success) {
+          logger.info(`Partial text match click succeeded for: "${text}"`, { text, ...result });
           return { success: true };
         }
       }
     } catch (e) {
-      logger.warn(`Partial text match failed`);
+      logger.debug(`Partial text match failed`, { error: (e as Error).message });
     }
 
     // Strategy 5: Search in entire page and click by coordinates
     try {
+      logger.debug(`Strategy 5: Text search + coordinate click for: "${text}"`);
       const found = await this.page!.evaluate((searchText) => {
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
 
@@ -316,7 +438,12 @@ export class BrowserService {
             if (parent) {
               const rect = parent.getBoundingClientRect();
               if (rect.width > 0 && rect.height > 0) {
-                return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+                return {
+                  x: rect.x + rect.width / 2,
+                  y: rect.y + rect.height / 2,
+                  tagName: parent.tagName,
+                  html: parent.outerHTML.substring(0, 200),
+                };
               }
             }
           }
@@ -326,11 +453,15 @@ export class BrowserService {
 
       if (found) {
         await this.page!.mouse.click(found.x, found.y);
-        logger.info(`Text search + coordinate click succeeded: ${text}`);
+        logger.info(`Text search + coordinate click succeeded for: "${text}"`, {
+          text,
+          coordinates: { x: found.x, y: found.y },
+          ...found,
+        });
         return { success: true };
       }
     } catch (e) {
-      logger.warn(`Text search click failed`);
+      logger.debug(`Text search click failed`, { error: (e as Error).message });
     }
 
     // If nothing worked, provide helpful error with available alternatives
@@ -340,6 +471,8 @@ export class BrowserService {
     if (availableElements.length > 0) {
       errorMsg += ` Similar elements found: ${availableElements.slice(0, 5).join(', ')}`;
     }
+
+    logger.error(errorMsg, { text, availableElements });
 
     return { success: false, error: errorMsg };
   }
@@ -380,69 +513,101 @@ export class BrowserService {
   async fillInput(selector: string, value: string): Promise<ToolResult> {
     this.ensureInitialized();
     try {
-      logger.info(`Filling input: ${selector} with value: ${value}`);
+      logger.debug(`Starting fill input operation: selector="${selector}", value="${value.substring(0, 50)}${value.length > 50 ? '...' : ''}"`);
 
       // Capture before screenshot
       await this.captureScreenshot(`before_fill_${selector.slice(0, 20)}`);
 
       // Strategy 1: Standard Playwright fill (works for native inputs)
       try {
-        await this.page!.fill(selector, value, { timeout: 3000 });
-        logger.info(`Standard fill succeeded: ${selector}`);
-        await this.captureScreenshot(`after_fill_${selector.slice(0, 20)}`);
-        return { success: true };
+        logger.debug(`Strategy 1: Standard Playwright fill for selector: ${selector}`);
+        const elementInfo = await this.getElementInfo(selector);
+
+        if (elementInfo.found) {
+          await this.page!.fill(selector, value, { timeout: 3000 });
+          logger.info(`Standard fill succeeded for selector: ${selector}`, {
+            selector,
+            value: value.substring(0, 50),
+            ...elementInfo,
+          });
+          await this.captureScreenshot(`after_fill_${selector.slice(0, 20)}`);
+          return { success: true };
+        }
       } catch (e) {
-        logger.warn(`Standard fill failed for ${selector}, trying alternatives...`);
+        logger.debug(`Standard fill failed for ${selector}`, { error: (e as Error).message });
       }
 
       // Strategy 2: Click + clear + type
       try {
+        logger.debug(`Strategy 2: Click + clear + type for selector: ${selector}`);
+        const elementInfo = await this.getElementInfo(selector);
+
         await this.page!.click(selector, { timeout: 3000 });
         await this.page!.waitForTimeout(100);
         await this.page!.keyboard.press('Control+a');
         await this.page!.keyboard.press('Backspace');
         await this.page!.keyboard.type(value, { delay: 30 });
-        logger.info(`Click+clear+type succeeded: ${selector}`);
+        logger.info(`Click+clear+type succeeded for selector: ${selector}`, {
+          selector,
+          value: value.substring(0, 50),
+          ...elementInfo,
+        });
         await this.captureScreenshot(`after_fill_${selector.slice(0, 20)}`);
         return { success: true };
       } catch (e) {
-        logger.warn(`Click+clear+type failed for ${selector}`);
+        logger.debug(`Click+clear+type failed for ${selector}`, { error: (e as Error).message });
       }
 
       // Strategy 3: Click center of element + wait + Clear + Type
       try {
+        logger.debug(`Strategy 3: Center click+type for selector: ${selector}`);
         const element = await this.page!.$(selector);
         if (element) {
           const box = await element.boundingBox();
+          const elementInfo = await this.getElementInfo(selector);
+
           if (box) {
             await this.page!.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
             await this.page!.waitForTimeout(150);
             await this.page!.keyboard.press('Control+a');
             await this.page!.keyboard.press('Backspace');
             await this.page!.keyboard.type(value, { delay: 30 });
-            logger.info(`Center click+type succeeded: ${selector}`);
+            logger.info(`Center click+type succeeded for selector: ${selector}`, {
+              selector,
+              value: value.substring(0, 50),
+              coordinates: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+              ...elementInfo,
+            });
             await this.captureScreenshot(`after_fill_${selector.slice(0, 20)}`);
             return { success: true };
           }
         }
       } catch (e) {
-        logger.warn(`Center click+type failed for ${selector}: ${e}`);
+        logger.debug(`Center click+type failed for ${selector}`, { error: (e as Error).message });
       }
 
       // Strategy 4: Triple click (select all) + type
       try {
+        logger.debug(`Strategy 4: Triple click+type for selector: ${selector}`);
+        const elementInfo = await this.getElementInfo(selector);
+
         await this.page!.click(selector, { clickCount: 3, timeout: 3000 });
         await this.page!.waitForTimeout(100);
         await this.page!.keyboard.type(value, { delay: 30 });
-        logger.info(`Triple click+type succeeded: ${selector}`);
+        logger.info(`Triple click+type succeeded for selector: ${selector}`, {
+          selector,
+          value: value.substring(0, 50),
+          ...elementInfo,
+        });
         await this.captureScreenshot(`after_fill_${selector.slice(0, 20)}`);
         return { success: true };
       } catch (e) {
-        logger.warn(`Triple click+type failed for ${selector}: ${e}`);
+        logger.debug(`Triple click+type failed for ${selector}`, { error: (e as Error).message });
       }
 
       // Strategy 5: JavaScript direct value setting + events
       try {
+        logger.debug(`Strategy 5: JavaScript value setting for selector: ${selector}`);
         const filled = await this.page!.evaluate(
           ({ sel, val }) => {
             const el = document.querySelector(sel) as HTMLElement | null;
@@ -488,17 +653,33 @@ export class BrowserService {
         );
 
         if (filled) {
-          logger.info(`JS value setting succeeded: ${selector}`);
+          logger.info(`JS value setting succeeded for selector: ${selector}`, {
+            selector,
+            value: value.substring(0, 50),
+          });
           await this.captureScreenshot(`after_fill_${selector.slice(0, 20)}`);
           return { success: true };
         }
       } catch (e) {
-        logger.warn(`JS value setting failed: ${e}`);
+        logger.debug(`JS value setting failed for ${selector}`, { error: (e as Error).message });
       }
 
-      return { success: false, error: `All fill strategies failed for ${selector}` };
+      const elementInfo = await this.getElementInfo(selector);
+      const errorMsg = `All fill strategies failed for ${selector}`;
+      logger.error(errorMsg, {
+        selector,
+        value: value.substring(0, 50),
+        elementInfo: elementInfo.found ? elementInfo : 'Element not found',
+      });
+
+      return { success: false, error: errorMsg };
     } catch (error) {
-      logger.error('Fill input failed', { error, selector });
+      logger.error('Fill input operation failed', {
+        selector,
+        value: value.substring(0, 50),
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      });
       return { success: false, error: (error as Error).message };
     }
   }
@@ -507,29 +688,37 @@ export class BrowserService {
   async fillInputByLabel(labelText: string, value: string): Promise<ToolResult> {
     this.ensureInitialized();
     try {
-      logger.info(`Filling input by label: "${labelText}" with value: ${value}`);
+      logger.debug(`Starting fill input by label: label="${labelText}", value="${value.substring(0, 50)}${value.length > 50 ? '...' : ''}"`);
 
       // Capture before screenshot
       await this.captureScreenshot(`before_fill_label_${labelText.slice(0, 15)}`);
 
       // Strategy 1: Use Playwright's getByLabel
       try {
+        logger.debug(`Strategy 1: Using getByLabel for: ${labelText}`);
         await this.page!.getByLabel(labelText, { exact: false }).fill(value);
-        logger.info(`getByLabel succeeded for: ${labelText}`);
+        logger.info(`getByLabel succeeded for label: ${labelText}`, {
+          label: labelText,
+          value: value.substring(0, 50),
+        });
         await this.captureScreenshot(`after_fill_label_${labelText.slice(0, 15)}`);
         return { success: true };
       } catch (e) {
-        logger.warn(`getByLabel failed, trying alternatives...`);
+        logger.debug(`getByLabel failed`, { error: (e as Error).message });
       }
 
       // Strategy 2: Use getByPlaceholder
       try {
+        logger.debug(`Strategy 2: Using getByPlaceholder for: ${labelText}`);
         await this.page!.getByPlaceholder(labelText, { exact: false }).fill(value);
-        logger.info(`getByPlaceholder succeeded for: ${labelText}`);
+        logger.info(`getByPlaceholder succeeded for label: ${labelText}`, {
+          label: labelText,
+          value: value.substring(0, 50),
+        });
         await this.captureScreenshot(`after_fill_label_${labelText.slice(0, 15)}`);
         return { success: true };
       } catch (e) {
-        logger.warn(`getByPlaceholder failed, trying click+type...`);
+        logger.debug(`getByPlaceholder failed`, { error: (e as Error).message });
       }
 
       // Strategy 3: Find by placeholder, click center and type
@@ -620,51 +809,75 @@ export class BrowserService {
   async uploadFile(selector: string, filePath: string): Promise<ToolResult> {
     this.ensureInitialized();
     try {
-      logger.info(`Uploading file to: ${selector}, path: ${filePath}`);
+      logger.debug(`Starting file upload: selector="${selector}", filePath="${filePath}"`);
 
       // Capture before screenshot
       await this.captureScreenshot(`before_upload_${selector.slice(0, 20)}`);
 
       // Strategy 1: Direct setInputFiles
       try {
+        logger.debug(`Strategy 1: Direct setInputFiles for selector: ${selector}`);
+        const elementInfo = await this.getElementInfo(selector);
+
         await this.page!.setInputFiles(selector, filePath);
-        logger.info('Direct setInputFiles succeeded');
+        logger.info(`File upload succeeded for selector: ${selector}`, {
+          selector,
+          filePath,
+          ...elementInfo,
+        });
         await this.captureScreenshot(`after_upload_${selector.slice(0, 20)}`);
         return { success: true };
       } catch (e) {
-        logger.warn(`Direct setInputFiles failed: ${e}`);
+        logger.debug(`Direct setInputFiles failed`, { error: (e as Error).message });
       }
 
       // Strategy 2: Find hidden file input and set files
       try {
+        logger.debug(`Strategy 2: Finding hidden file input`);
         const fileInput = await this.page!.$('input[type="file"]');
         if (fileInput) {
           await fileInput.setInputFiles(filePath);
-          logger.info('Found hidden file input and uploaded');
+          logger.info(`File upload succeeded using hidden file input`, {
+            filePath,
+          });
           await this.captureScreenshot(`after_upload_${selector.slice(0, 20)}`);
           return { success: true };
         }
       } catch (e) {
-        logger.warn(`Hidden file input approach failed: ${e}`);
+        logger.debug(`Hidden file input approach failed`, { error: (e as Error).message });
       }
 
       // Strategy 3: Click the selector first to trigger file dialog, then set files
       try {
+        logger.debug(`Strategy 3: Using file chooser dialog for selector: ${selector}`);
         // Listen for file chooser before clicking
         const fileChooserPromise = this.page!.waitForEvent('filechooser', { timeout: 5000 });
         await this.page!.click(selector, { timeout: 3000 });
         const fileChooser = await fileChooserPromise;
         await fileChooser.setFiles(filePath);
-        logger.info('File chooser approach succeeded');
+        logger.info(`File upload succeeded using file chooser`, {
+          selector,
+          filePath,
+        });
         await this.captureScreenshot(`after_upload_${selector.slice(0, 20)}`);
         return { success: true };
       } catch (e) {
-        logger.warn(`File chooser approach failed: ${e}`);
+        logger.debug(`File chooser approach failed`, { error: (e as Error).message });
       }
 
-      return { success: false, error: `Failed to upload file to: ${selector}` };
+      const errorMsg = `Failed to upload file to: ${selector}`;
+      logger.error(errorMsg, {
+        selector,
+        filePath,
+      });
+
+      return { success: false, error: errorMsg };
     } catch (error) {
-      logger.error('File upload failed', { error, selector, filePath });
+      logger.error('File upload operation failed', {
+        selector,
+        filePath,
+        error: error instanceof Error ? error.message : String(error),
+      });
       return { success: false, error: (error as Error).message };
     }
   }
@@ -673,7 +886,7 @@ export class BrowserService {
   async uploadFileByLabel(labelText: string, filePath: string): Promise<ToolResult> {
     this.ensureInitialized();
     try {
-      logger.info(`Uploading file by label: "${labelText}", path: ${filePath}`);
+      logger.debug(`Starting file upload by label: label="${labelText}", filePath="${filePath}"`);
 
       // Capture before screenshot
       await this.captureScreenshot(`before_upload_label_${labelText.slice(0, 15)}`);
@@ -703,14 +916,24 @@ export class BrowserService {
         await this.page!.evaluate(() => {
           document.querySelector('[data-upload-target]')?.removeAttribute('data-upload-target');
         });
-        logger.info(`File upload by label succeeded: ${labelText}`);
+        logger.info(`File upload by label succeeded`, {
+          label: labelText,
+          filePath,
+        });
         await this.captureScreenshot(`after_upload_label_${labelText.slice(0, 15)}`);
         return { success: true };
       }
 
-      return { success: false, error: `Could not find file input for label: ${labelText}` };
+      const errorMsg = `Could not find file input for label: ${labelText}`;
+      logger.error(errorMsg, { label: labelText, filePath });
+
+      return { success: false, error: errorMsg };
     } catch (error) {
-      logger.error('Upload file by label failed', { error, labelText });
+      logger.error('Upload file by label operation failed', {
+        labelText,
+        filePath,
+        error: error instanceof Error ? error.message : String(error),
+      });
       return { success: false, error: (error as Error).message };
     }
   }
@@ -719,6 +942,8 @@ export class BrowserService {
   async getScreenshot(quality: number = 80, blackWhiteMode: boolean = false): Promise<ToolResult> {
     this.ensureInitialized();
     try {
+      logger.debug(`Getting screenshot: quality=${quality}, blackWhiteMode=${blackWhiteMode}`);
+
       let screenshot = await this.page!.screenshot({ fullPage: false, type: 'png' });
 
       // If quality or blackWhiteMode is needed, process the image
@@ -743,9 +968,20 @@ export class BrowserService {
       }
 
       const base64 = screenshot.toString('base64');
+      logger.info(`Screenshot acquired successfully`, {
+        size: screenshot.length,
+        quality,
+        blackWhiteMode,
+        base64Length: base64.length,
+      });
+
       return { success: true, data: base64, screenshot: base64 };
     } catch (error) {
-      logger.error('Screenshot failed', { error });
+      logger.error('Screenshot operation failed', {
+        quality,
+        blackWhiteMode,
+        error: error instanceof Error ? error.message : String(error),
+      });
       return { success: false, error: (error as Error).message };
     }
   }
@@ -769,11 +1005,30 @@ export class BrowserService {
     this.ensureInitialized();
     try {
       const scrollAmount = direction === 'down' ? amount : -amount;
+      logger.debug(`Scrolling ${direction} by ${amount}px`);
+
+      const positionBefore = await this.page!.evaluate(() => window.scrollY);
       await this.page!.evaluate((y) => window.scrollBy(0, y), scrollAmount);
+      const positionAfter = await this.page!.evaluate(() => window.scrollY);
+
+      logger.info(`Scroll succeeded`, {
+        direction,
+        amount,
+        positionBefore,
+        positionAfter,
+        actualScroll: positionAfter - positionBefore,
+      });
+
       await this.page!.waitForTimeout(300);
+      await this.captureScreenshot(`after_scroll_${direction}`);
+
       return { success: true };
     } catch (error) {
-      logger.error('Scroll failed', { error, direction, amount });
+      logger.error('Scroll operation failed', {
+        direction,
+        amount,
+        error: error instanceof Error ? error.message : String(error),
+      });
       return { success: false, error: (error as Error).message };
     }
   }
@@ -782,11 +1037,16 @@ export class BrowserService {
   async pressKey(key: string): Promise<ToolResult> {
     this.ensureInitialized();
     try {
-      logger.info(`Pressing key: ${key}`);
+      logger.debug(`Pressing key: ${key}`);
       await this.page!.keyboard.press(key);
+      logger.info(`Key press succeeded`, { key });
+      await this.captureScreenshot(`after_press_${key}`);
       return { success: true };
     } catch (error) {
-      logger.error('Press key failed', { error, key });
+      logger.error('Press key operation failed', {
+        key,
+        error: error instanceof Error ? error.message : String(error),
+      });
       return { success: false, error: (error as Error).message };
     }
   }
@@ -797,15 +1057,36 @@ export class BrowserService {
     try {
       if (type === 'time') {
         const ms = parseInt(value, 10);
+        logger.debug(`Waiting for ${ms}ms`);
         await this.page!.waitForTimeout(ms);
+        logger.info(`Time wait succeeded`, { ms });
       } else if (type === 'selector') {
+        logger.debug(`Waiting for selector to be visible: ${value}`);
+        const startTime = Date.now();
+
         await this.page!.waitForSelector(value, { state: 'visible' });
+
+        const duration = Date.now() - startTime;
+        const elementInfo = await this.getElementInfo(value);
+
+        logger.info(`Selector wait succeeded`, {
+          selector: value,
+          duration,
+          elementFound: elementInfo.found,
+          ...elementInfo,
+        });
       } else {
         return { success: false, error: 'Invalid wait type. Use: time or selector' };
       }
+
+      await this.captureScreenshot(`after_wait_${type}`);
       return { success: true };
     } catch (error) {
-      logger.error('Wait failed', { error, type, value });
+      logger.error('Wait operation failed', {
+        type,
+        value,
+        error: error instanceof Error ? error.message : String(error),
+      });
       return { success: false, error: (error as Error).message };
     }
   }
@@ -814,6 +1095,9 @@ export class BrowserService {
   async getPageContent(format: 'html' | 'text' | 'accessibility'): Promise<ToolResult> {
     this.ensureInitialized();
     try {
+      logger.debug(`Getting page content in format: ${format}`);
+
+      const startTime = Date.now();
       let content: string;
 
       if (format === 'html') {
@@ -826,9 +1110,19 @@ export class BrowserService {
         return { success: false, error: 'Invalid format. Use: html, text, or accessibility' };
       }
 
+      const duration = Date.now() - startTime;
+      logger.info(`Page content retrieved successfully`, {
+        format,
+        contentLength: content.length,
+        duration,
+      });
+
       return { success: true, data: content };
     } catch (error) {
-      logger.error('Get page content failed', { error, format });
+      logger.error('Get page content operation failed', {
+        format,
+        error: error instanceof Error ? error.message : String(error),
+      });
       return { success: false, error: (error as Error).message };
     }
   }

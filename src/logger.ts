@@ -1,5 +1,5 @@
 import winston from 'winston';
-import { config } from './config';
+import {config} from './config';
 
 // Safe JSON stringify that handles circular references
 function safeStringify(obj: any, indent?: number): string {
@@ -59,6 +59,64 @@ export const logger = winston.createLogger({
         }),
       ),
     }),
+    // Debug level logs - detailed information for debugging
+    new winston.transports.File({
+      filename: `${config.storage.logsDir}/debug.log`,
+      level: 'debug',
+      format: winston.format.combine(
+        winston.format.timestamp(),
+        winston.format.printf(({ timestamp, level, message, ...meta }) => {
+          const safeObj: any = { timestamp, level, message };
+          if (Object.keys(meta).length > 0) {
+            try {
+              Object.assign(safeObj, JSON.parse(safeStringify(meta)));
+            } catch (e) {
+              safeObj.metaError = 'Serialization failed';
+            }
+          }
+          return JSON.stringify(safeObj);
+        }),
+      ),
+    }),
+    // Info level logs - general information and tool execution
+    new winston.transports.File({
+      filename: `${config.storage.logsDir}/info.log`,
+      level: 'info',
+      format: winston.format.combine(
+        winston.format.timestamp(),
+        winston.format.printf(({ timestamp, level, message, ...meta }) => {
+          const safeObj: any = { timestamp, level, message };
+          if (Object.keys(meta).length > 0) {
+            try {
+              Object.assign(safeObj, JSON.parse(safeStringify(meta)));
+            } catch (e) {
+              safeObj.metaError = 'Serialization failed';
+            }
+          }
+          return JSON.stringify(safeObj);
+        }),
+      ),
+    }),
+    // Warning level logs - warnings and potential issues
+    new winston.transports.File({
+      filename: `${config.storage.logsDir}/warning.log`,
+      level: 'warn',
+      format: winston.format.combine(
+        winston.format.timestamp(),
+        winston.format.printf(({ timestamp, level, message, ...meta }) => {
+          const safeObj: any = { timestamp, level, message };
+          if (Object.keys(meta).length > 0) {
+            try {
+              Object.assign(safeObj, JSON.parse(safeStringify(meta)));
+            } catch (e) {
+              safeObj.metaError = 'Serialization failed';
+            }
+          }
+          return JSON.stringify(safeObj);
+        }),
+      ),
+    }),
+    // Error level logs - errors and exceptions
     new winston.transports.File({
       filename: `${config.storage.logsDir}/error.log`,
       level: 'error',
@@ -77,6 +135,7 @@ export const logger = winston.createLogger({
         }),
       ),
     }),
+    // Combined log - all levels
     new winston.transports.File({
       filename: `${config.storage.logsDir}/combined.log`,
       format: winston.format.combine(

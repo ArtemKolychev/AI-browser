@@ -1,6 +1,6 @@
-import { BrowserService } from './BrowserService';
-import { ToolResult, ToolName, AVAILABLE_TOOL_NAMES } from '../types/Tool';
-import { logger } from '../logger';
+import {BrowserService} from './BrowserService';
+import {AVAILABLE_TOOL_NAMES, ToolName, ToolResult} from '../types/Tool';
+import {logger} from '../logger';
 
 export class ToolExecutorService {
   constructor(private browserService: BrowserService) {}
@@ -8,35 +8,75 @@ export class ToolExecutorService {
   async execute(tool: ToolName, parameters: Record<string, any>): Promise<ToolResult> {
     logger.debug('Executing tool', { tool, parameters });
 
-    switch (tool) {
-      case 'navigate':
-        return this.executeNavigate(parameters);
-      case 'click':
-        return this.executeClick(parameters);
-      case 'fill_input':
-        return this.executeFillInput(parameters);
-      case 'fill_by_label':
-        return this.executeFillByLabel(parameters);
-      case 'upload_file':
-        return this.executeUploadFile(parameters);
-      case 'get_screenshot':
-        return this.executeGetScreenshot(parameters);
-      case 'get_page_content':
-        return this.executeGetPageContent(parameters);
-      case 'scroll':
-        return this.executeScroll(parameters);
-      case 'press_key':
-        return this.executePressKey(parameters);
-      case 'wait':
-        return this.executeWait(parameters);
-      case 'task_complete':
-        return this.executeTaskComplete(parameters);
-      default:
-        logger.error('Unknown tool', { tool });
-        return {
-          success: false,
-          error: `Unknown tool: ${tool}. Available tools: ${AVAILABLE_TOOL_NAMES.join(', ')}`,
-        };
+    try {
+      let result: ToolResult;
+
+      switch (tool) {
+        case 'navigate':
+          result = await this.executeNavigate(parameters);
+          break;
+        case 'click':
+          result = await this.executeClick(parameters);
+          break;
+        case 'fill_input':
+          result = await this.executeFillInput(parameters);
+          break;
+        case 'fill_by_label':
+          result = await this.executeFillByLabel(parameters);
+          break;
+        case 'upload_file':
+          result = await this.executeUploadFile(parameters);
+          break;
+        case 'get_screenshot':
+          result = await this.executeGetScreenshot(parameters);
+          break;
+        case 'get_page_content':
+          result = await this.executeGetPageContent(parameters);
+          break;
+        case 'scroll':
+          result = await this.executeScroll(parameters);
+          break;
+        case 'press_key':
+          result = await this.executePressKey(parameters);
+          break;
+        case 'wait':
+          result = await this.executeWait(parameters);
+          break;
+        case 'task_complete':
+          result = await this.executeTaskComplete(parameters);
+          break;
+        default:
+          logger.error('Unknown tool', { tool });
+          return {
+            success: false,
+            error: `Unknown tool: ${tool}. Available tools: ${AVAILABLE_TOOL_NAMES.join(', ')}`,
+          };
+      }
+
+      // Log successful tool execution
+      if (result.success) {
+        logger.info(`Tool execution succeeded: ${tool}`, {
+          tool,
+          parameters,
+          result: typeof result.data === 'object' ? JSON.stringify(result.data) : result.data
+        });
+      } else {
+        logger.warn(`Tool execution failed: ${tool}`, {
+          tool,
+          parameters,
+          error: result.error
+        });
+      }
+
+      return result;
+    } catch (error) {
+      logger.error(`Tool execution error: ${tool}`, {
+        tool,
+        parameters,
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined
+      });
+      throw error;
     }
   }
 
