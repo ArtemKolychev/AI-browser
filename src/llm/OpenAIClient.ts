@@ -27,7 +27,7 @@ export class OpenAIClient implements ILLMClient {
       timeout: this.config.timeoutMs,
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${config.openai.apiKey}`,
+        Authorization: `Bearer ${config.openai.apiKey}`,
       },
     });
   }
@@ -37,10 +37,7 @@ export class OpenAIClient implements ILLMClient {
     this.repeatCount = 0;
   }
 
-  async generateToolCall(
-    messages: LLMMessage[],
-    tools?: LLMTool[],
-  ): Promise<LLMResponse> {
+  async generateToolCall(messages: LLMMessage[], tools?: LLMTool[]): Promise<LLMResponse> {
     try {
       logger.info('Sending request to OpenAI', {
         messageCount: messages.length,
@@ -50,10 +47,10 @@ export class OpenAIClient implements ILLMClient {
       // Increase temperature if we're seeing repeated actions
       let temperature = this.config.temperature;
       if (this.repeatCount > 0) {
-        temperature = Math.min(1.0, temperature + (this.repeatCount * 0.15));
+        temperature = Math.min(1.0, temperature + this.repeatCount * 0.15);
         logger.info('Increased temperature due to repeated actions', {
           repeatCount: this.repeatCount,
-          temperature
+          temperature,
         });
       }
 
@@ -83,14 +80,16 @@ export class OpenAIClient implements ILLMClient {
         if (tc.function.name === 'multi_tool_use.parallel') {
           logger.warn('LLM tried to use parallel tools, extracting first tool');
           try {
-            const args = typeof tc.function.arguments === 'string'
-              ? JSON.parse(tc.function.arguments)
-              : tc.function.arguments;
+            const args =
+              typeof tc.function.arguments === 'string'
+                ? JSON.parse(tc.function.arguments)
+                : tc.function.arguments;
 
             if (args.tool_uses && args.tool_uses.length > 0) {
               const firstTool = args.tool_uses[0];
               // Extract tool name from recipient_name (e.g., "functions.click" -> "click")
-              const toolName = firstTool.recipient_name?.replace('functions.', '') || firstTool.tool;
+              const toolName =
+                firstTool.recipient_name?.replace('functions.', '') || firstTool.tool;
 
               toolCall = {
                 tool: toolName,
@@ -108,9 +107,10 @@ export class OpenAIClient implements ILLMClient {
 
           let parameters = {};
           try {
-            parameters = typeof tc.function.arguments === 'string'
-              ? JSON.parse(tc.function.arguments)
-              : tc.function.arguments;
+            parameters =
+              typeof tc.function.arguments === 'string'
+                ? JSON.parse(tc.function.arguments)
+                : tc.function.arguments;
           } catch (e) {
             logger.error('Failed to parse OpenAI tool call arguments', {
               error: e,
@@ -182,8 +182,7 @@ export class OpenAIClient implements ILLMClient {
     if (error instanceof AxiosError) {
       if (error.response) {
         return `OpenAI API error ${error.response.status}: ${
-          error.response.data?.error?.message ||
-          error.response.statusText
+          error.response.data?.error?.message || error.response.statusText
         }`;
       }
       if (error.request) {

@@ -5,10 +5,7 @@ import { logger } from '../logger';
 export class ToolExecutorService {
   constructor(private browserService: BrowserService) {}
 
-  async execute(
-    tool: ToolName,
-    parameters: Record<string, any>
-  ): Promise<ToolResult> {
+  async execute(tool: ToolName, parameters: Record<string, any>): Promise<ToolResult> {
     logger.debug('Executing tool', { tool, parameters });
 
     switch (tool) {
@@ -36,7 +33,10 @@ export class ToolExecutorService {
         return this.executeTaskComplete(parameters);
       default:
         logger.error('Unknown tool', { tool });
-        return { success: false, error: `Unknown tool: ${tool}. Available tools: ${AVAILABLE_TOOL_NAMES.join(', ')}` };
+        return {
+          success: false,
+          error: `Unknown tool: ${tool}. Available tools: ${AVAILABLE_TOOL_NAMES.join(', ')}`,
+        };
     }
   }
 
@@ -49,7 +49,10 @@ export class ToolExecutorService {
 
   private executeClick(parameters: Record<string, any>): Promise<ToolResult> {
     if (!parameters.selector && !parameters.text) {
-      return Promise.resolve({ success: false, error: 'click requires "selector" or "text" parameter' });
+      return Promise.resolve({
+        success: false,
+        error: 'click requires "selector" or "text" parameter',
+      });
     }
     return this.browserService.click(parameters.selector, parameters.text);
   }
@@ -61,7 +64,8 @@ export class ToolExecutorService {
     if (parameters.value === undefined || parameters.value === null || parameters.value === '') {
       return Promise.resolve({
         success: false,
-        error: 'fill_input requires "value" parameter - the text to enter. Example: {"tool": "fill_input", "parameters": {"selector": "[data-browser-id=\'5\']", "value": "your text here"}}'
+        error:
+          'fill_input requires "value" parameter - the text to enter. Example: {"tool": "fill_input", "parameters": {"selector": "[data-browser-id=\'5\']", "value": "your text here"}}',
       });
     }
     return this.browserService.fillInput(parameters.selector, String(parameters.value));
@@ -69,12 +73,16 @@ export class ToolExecutorService {
 
   private executeFillByLabel(parameters: Record<string, any>): Promise<ToolResult> {
     if (!parameters.label) {
-      return Promise.resolve({ success: false, error: 'fill_by_label requires "label" parameter (e.g., "Email", "Name", "Phone")' });
+      return Promise.resolve({
+        success: false,
+        error: 'fill_by_label requires "label" parameter (e.g., "Email", "Name", "Phone")',
+      });
     }
     if (parameters.value === undefined || parameters.value === null || parameters.value === '') {
       return Promise.resolve({
         success: false,
-        error: 'fill_by_label requires "value" parameter - the text to enter. Example: {"tool": "fill_by_label", "parameters": {"label": "Email", "value": "user@example.com"}}'
+        error:
+          'fill_by_label requires "value" parameter - the text to enter. Example: {"tool": "fill_by_label", "parameters": {"label": "Email", "value": "user@example.com"}}',
       });
     }
     return this.browserService.fillInputByLabel(parameters.label, String(parameters.value));
@@ -82,10 +90,16 @@ export class ToolExecutorService {
 
   private executeUploadFile(parameters: Record<string, any>): Promise<ToolResult> {
     if (!parameters.selector && !parameters.label) {
-      return Promise.resolve({ success: false, error: 'upload_file requires "selector" or "label" parameter' });
+      return Promise.resolve({
+        success: false,
+        error: 'upload_file requires "selector" or "label" parameter',
+      });
     }
     if (!parameters.filePath && !parameters.file_path) {
-      return Promise.resolve({ success: false, error: 'upload_file requires "filePath" parameter - path to the file to upload' });
+      return Promise.resolve({
+        success: false,
+        error: 'upload_file requires "filePath" parameter - path to the file to upload',
+      });
     }
     const filePath = parameters.filePath || parameters.file_path;
     // Check if browserService has uploadFileByLabel method
@@ -103,38 +117,56 @@ export class ToolExecutorService {
 
   private executeGetPageContent(parameters: Record<string, any>): Promise<ToolResult> {
     if (!parameters.format) {
-      return Promise.resolve({ success: false, error: 'get_page_content requires "format" parameter (html, text, or accessibility)' });
+      return Promise.resolve({
+        success: false,
+        error: 'get_page_content requires "format" parameter (html, text, or accessibility)',
+      });
     }
     return this.browserService.getPageContent(parameters.format);
   }
 
   private executeScroll(parameters: Record<string, any>): Promise<ToolResult> {
     if (!parameters.direction) {
-      return Promise.resolve({ success: false, error: 'scroll requires "direction" parameter (up or down)' });
+      return Promise.resolve({
+        success: false,
+        error: 'scroll requires "direction" parameter (up or down)',
+      });
     }
     return this.browserService.scroll(parameters.direction, parameters.amount);
   }
 
   private executePressKey(parameters: Record<string, any>): Promise<ToolResult> {
     if (!parameters.key) {
-      return Promise.resolve({ success: false, error: 'press_key requires "key" parameter (e.g., Enter, Tab, Escape)' });
+      return Promise.resolve({
+        success: false,
+        error: 'press_key requires "key" parameter (e.g., Enter, Tab, Escape)',
+      });
     }
     return this.browserService.pressKey(parameters.key);
   }
 
   private executeWait(parameters: Record<string, any>): Promise<ToolResult> {
     if (!parameters.type) {
-      return Promise.resolve({ success: false, error: 'wait requires "type" parameter (time or selector)' });
+      return Promise.resolve({
+        success: false,
+        error: 'wait requires "type" parameter (time or selector)',
+      });
     }
     if (!parameters.value) {
-      return Promise.resolve({ success: false, error: 'wait requires "value" parameter (ms for time, CSS selector for selector)' });
+      return Promise.resolve({
+        success: false,
+        error: 'wait requires "value" parameter (ms for time, CSS selector for selector)',
+      });
     }
     return this.browserService.wait(parameters.type, parameters.value);
   }
 
   private executeTaskComplete(parameters: Record<string, any>): Promise<ToolResult> {
     if (parameters.success === undefined) {
-      return Promise.resolve({ success: false, error: 'task_complete requires "success" parameter (true or false)' });
+      return Promise.resolve({
+        success: false,
+        error: 'task_complete requires "success" parameter (true or false)',
+      });
     }
     return Promise.resolve({ success: true, data: parameters });
   }

@@ -95,7 +95,9 @@ export class BrowserService {
     this.ensureInitialized();
     try {
       // Capture before screenshot
-      const actionDesc = selector ? `before_click_${selector.slice(0, 20)}` : `before_click_${text?.slice(0, 20)}`;
+      const actionDesc = selector
+        ? `before_click_${selector.slice(0, 20)}`
+        : `before_click_${text?.slice(0, 20)}`;
       await this.captureScreenshot(actionDesc);
 
       let result: ToolResult;
@@ -109,7 +111,9 @@ export class BrowserService {
 
       // Capture after screenshot if action was successful
       if (result.success) {
-        const afterDesc = selector ? `after_click_${selector.slice(0, 20)}` : `after_click_${text?.slice(0, 20)}`;
+        const afterDesc = selector
+          ? `after_click_${selector.slice(0, 20)}`
+          : `after_click_${text?.slice(0, 20)}`;
         await this.captureScreenshot(afterDesc);
       }
 
@@ -194,7 +198,7 @@ export class BrowserService {
 
     return {
       success: false,
-      error: `All click strategies failed for selector: ${selector}. Element may not exist or be interactable.`
+      error: `All click strategies failed for selector: ${selector}. Element may not exist or be interactable.`,
     };
   }
 
@@ -205,7 +209,7 @@ export class BrowserService {
     // Strategy 1: Exact text match
     try {
       const exactLocator = this.page!.locator(`text="${text}"`).first();
-      if (await exactLocator.count() > 0) {
+      if ((await exactLocator.count()) > 0) {
         await exactLocator.scrollIntoViewIfNeeded();
         await exactLocator.click({ timeout: 3000 });
         logger.info(`Exact text click succeeded: ${text}`);
@@ -218,7 +222,7 @@ export class BrowserService {
     // Strategy 2: Case-insensitive text match
     try {
       const ciLocator = this.page!.locator(`text=${text}`).first();
-      if (await ciLocator.count() > 0) {
+      if ((await ciLocator.count()) > 0) {
         await ciLocator.scrollIntoViewIfNeeded();
         await ciLocator.click({ timeout: 3000 });
         logger.info(`Case-insensitive text click succeeded: ${text}`);
@@ -231,7 +235,7 @@ export class BrowserService {
     // Strategy 3: Role-based search (buttons, links)
     try {
       const buttonLocator = this.page!.getByRole('button', { name: text }).first();
-      if (await buttonLocator.count() > 0) {
+      if ((await buttonLocator.count()) > 0) {
         await buttonLocator.scrollIntoViewIfNeeded();
         await buttonLocator.click({ timeout: 3000 });
         logger.info(`Button role click succeeded: ${text}`);
@@ -243,7 +247,7 @@ export class BrowserService {
 
     try {
       const linkLocator = this.page!.getByRole('link', { name: text }).first();
-      if (await linkLocator.count() > 0) {
+      if ((await linkLocator.count()) > 0) {
         await linkLocator.scrollIntoViewIfNeeded();
         await linkLocator.click({ timeout: 3000 });
         logger.info(`Link role click succeeded: ${text}`);
@@ -256,7 +260,7 @@ export class BrowserService {
     // Strategy 4: Partial text match (contains)
     try {
       const partialLocator = this.page!.locator(`*:has-text("${text}")`).first();
-      if (await partialLocator.count() > 0) {
+      if ((await partialLocator.count()) > 0) {
         // Find the most specific (smallest) element containing this text
         const element = await this.page!.evaluate((searchText) => {
           const elements = Array.from(document.querySelectorAll('*'));
@@ -278,8 +282,11 @@ export class BrowserService {
           if (bestMatch) {
             // Try to find a clickable parent
             let clickable: HTMLElement | null = bestMatch;
-            while (clickable && !['A', 'BUTTON'].includes(clickable.tagName) &&
-            clickable.getAttribute('role') !== 'button') {
+            while (
+              clickable &&
+              !['A', 'BUTTON'].includes(clickable.tagName) &&
+              clickable.getAttribute('role') !== 'button'
+            ) {
               clickable = clickable.parentElement;
             }
             (clickable || bestMatch).click();
@@ -300,11 +307,7 @@ export class BrowserService {
     // Strategy 5: Search in entire page and click by coordinates
     try {
       const found = await this.page!.evaluate((searchText) => {
-        const walker = document.createTreeWalker(
-          document.body,
-          NodeFilter.SHOW_TEXT,
-          null
-        );
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
 
         let node;
         while ((node = walker.nextNode())) {
@@ -345,17 +348,22 @@ export class BrowserService {
   private async findSimilarElements(text: string): Promise<string[]> {
     try {
       return await this.page!.evaluate((searchText) => {
-        const clickable = document.querySelectorAll('a, button, [role="button"], [role="link"], [onclick]');
+        const clickable = document.querySelectorAll(
+          'a, button, [role="button"], [role="link"], [onclick]',
+        );
         const similar: string[] = [];
         const lowerSearch = searchText.toLowerCase();
 
-        clickable.forEach(el => {
+        clickable.forEach((el) => {
           const innerText = (el as HTMLElement).innerText?.trim();
           if (innerText && innerText.length < 100) {
             // Check for partial match or similar words
             const lowerText = innerText.toLowerCase();
-            if (lowerText.includes(lowerSearch) || lowerSearch.includes(lowerText) ||
-              lowerText.split(/\s+/).some(word => lowerSearch.includes(word))) {
+            if (
+              lowerText.includes(lowerSearch) ||
+              lowerSearch.includes(lowerText) ||
+              lowerText.split(/\s+/).some((word) => lowerSearch.includes(word))
+            ) {
               similar.push(innerText);
             }
           }
@@ -435,42 +443,49 @@ export class BrowserService {
 
       // Strategy 5: JavaScript direct value setting + events
       try {
-        const filled = await this.page!.evaluate(({ sel, val }) => {
-          const el = document.querySelector(sel) as HTMLElement | null;
-          if (!el) return false;
+        const filled = await this.page!.evaluate(
+          ({ sel, val }) => {
+            const el = document.querySelector(sel) as HTMLElement | null;
+            if (!el) return false;
 
-          el.focus();
+            el.focus();
 
-          const inputEl = el as HTMLInputElement;
-          if ('value' in el && typeof inputEl.value === 'string') {
-            inputEl.value = val;
-          } else if ((el as HTMLElement).isContentEditable) {
-            (el as HTMLElement).textContent = val;
-          } else {
-            const nestedInput = (el as HTMLElement).querySelector('input, textarea, [contenteditable="true"]') as HTMLInputElement | null;
-            if (nestedInput) {
-              nestedInput.focus();
-              nestedInput.value = val;
+            const inputEl = el as HTMLInputElement;
+            if ('value' in el && typeof inputEl.value === 'string') {
+              inputEl.value = val;
+            } else if ((el as HTMLElement).isContentEditable) {
+              (el as HTMLElement).textContent = val;
             } else {
-              return false;
+              const nestedInput = (el as HTMLElement).querySelector(
+                'input, textarea, [contenteditable="true"]',
+              ) as HTMLInputElement | null;
+              if (nestedInput) {
+                nestedInput.focus();
+                nestedInput.value = val;
+              } else {
+                return false;
+              }
             }
-          }
 
-          // Dispatch events to trigger React/Vue/Angular change detection
-          const events = ['input', 'change', 'blur'];
-          events.forEach(eventType => {
-            el.dispatchEvent(new Event(eventType, { bubbles: true }));
-          });
+            // Dispatch events to trigger React/Vue/Angular change detection
+            const events = ['input', 'change', 'blur'];
+            events.forEach((eventType) => {
+              el.dispatchEvent(new Event(eventType, { bubbles: true }));
+            });
 
-          el.dispatchEvent(new InputEvent('input', {
-            bubbles: true,
-            cancelable: true,
-            inputType: 'insertText',
-            data: val
-          }));
+            el.dispatchEvent(
+              new InputEvent('input', {
+                bubbles: true,
+                cancelable: true,
+                inputType: 'insertText',
+                data: val,
+              }),
+            );
 
-          return true;
-        }, { sel: selector, val: value });
+            return true;
+          },
+          { sel: selector, val: value },
+        );
 
         if (filled) {
           logger.info(`JS value setting succeeded: ${selector}`);
@@ -519,7 +534,9 @@ export class BrowserService {
 
       // Strategy 3: Find by placeholder, click center and type
       try {
-        const element = await this.page!.$(`input[placeholder*="${labelText}" i], textarea[placeholder*="${labelText}" i], [placeholder*="${labelText}" i]`);
+        const element = await this.page!.$(
+          `input[placeholder*="${labelText}" i], textarea[placeholder*="${labelText}" i], [placeholder*="${labelText}" i]`,
+        );
         if (element) {
           const box = await element.boundingBox();
           if (box) {
@@ -540,40 +557,48 @@ export class BrowserService {
 
       // Strategy 4: Find by text content and click nearby input
       try {
-        const found = await this.page!.evaluate(({ label, val }) => {
-          const allElements = Array.from(document.querySelectorAll('*'));
-          let labelElement: Element | null = null;
+        const found = await this.page!.evaluate(
+          ({ label, val }) => {
+            const allElements = Array.from(document.querySelectorAll('*'));
+            let labelElement: Element | null = null;
 
-          for (const el of allElements) {
-            if (el.textContent?.toLowerCase().includes(label.toLowerCase()) &&
-              el.children.length === 0) {
-              labelElement = el;
-              break;
+            for (const el of allElements) {
+              if (
+                el.textContent?.toLowerCase().includes(label.toLowerCase()) &&
+                el.children.length === 0
+              ) {
+                labelElement = el;
+                break;
+              }
             }
-          }
 
-          if (!labelElement) return false;
+            if (!labelElement) return false;
 
-          const container = labelElement.closest('div, form, fieldset, label') || labelElement.parentElement;
-          if (!container) return false;
+            const container =
+              labelElement.closest('div, form, fieldset, label') || labelElement.parentElement;
+            if (!container) return false;
 
-          const input = container.querySelector('input, textarea, [contenteditable="true"], [role="textbox"]') as HTMLElement | null;
-          if (!input) return false;
+            const input = container.querySelector(
+              'input, textarea, [contenteditable="true"], [role="textbox"]',
+            ) as HTMLElement | null;
+            if (!input) return false;
 
-          input.focus();
-          const inputEl = input as HTMLInputElement;
-          if ('value' in input && typeof inputEl.value === 'string') {
-            inputEl.value = val;
-          } else if ((input as HTMLElement).isContentEditable) {
-            (input as HTMLElement).textContent = val;
-          }
+            input.focus();
+            const inputEl = input as HTMLInputElement;
+            if ('value' in input && typeof inputEl.value === 'string') {
+              inputEl.value = val;
+            } else if ((input as HTMLElement).isContentEditable) {
+              (input as HTMLElement).textContent = val;
+            }
 
-          ['input', 'change', 'blur'].forEach(evt => {
-            input.dispatchEvent(new Event(evt, { bubbles: true }));
-          });
+            ['input', 'change', 'blur'].forEach((evt) => {
+              input.dispatchEvent(new Event(evt, { bubbles: true }));
+            });
 
-          return true;
-        }, { label: labelText, val: value });
+            return true;
+          },
+          { label: labelText, val: value },
+        );
 
         if (found) {
           logger.info(`Found input near label text: ${labelText}`);
@@ -820,7 +845,7 @@ export class BrowserService {
 
         containers.forEach((container, formIdx) => {
           const inputs = container.querySelectorAll(
-            'input, textarea, select, [contenteditable="true"], [role="textbox"], [role="combobox"]'
+            'input, textarea, select, [contenteditable="true"], [role="textbox"], [role="combobox"]',
           );
 
           inputs.forEach((el, inputIdx) => {
@@ -872,51 +897,82 @@ export class BrowserService {
   }
 
   // IMPROVED: Discover all interactive elements
-  private async discoverElements(): Promise<{ accessibilityTree: string; elements: PageElement[] }> {
+  private async discoverElements(): Promise<{
+    accessibilityTree: string;
+    elements: PageElement[];
+  }> {
     this.ensureInitialized();
     return await this.page!.evaluate(() => {
       // Clear previous IDs
-      document.querySelectorAll('[data-browser-id]').forEach(el => el.removeAttribute('data-browser-id'));
+      document
+        .querySelectorAll('[data-browser-id]')
+        .forEach((el) => el.removeAttribute('data-browser-id'));
 
       const interactiveSelectors = [
-        'input', 'textarea', 'select', 'button',
+        'input',
+        'textarea',
+        'select',
+        'button',
         'a[href]',
-        '[role="button"]', '[role="link"]', '[role="checkbox"]', '[role="radio"]',
-        '[role="menuitem"]', '[role="tab"]', '[role="switch"]',
-        '[role="textbox"]', '[role="searchbox"]', '[role="combobox"]',
-        '[role="listbox"]', '[role="option"]', '[role="slider"]',
+        '[role="button"]',
+        '[role="link"]',
+        '[role="checkbox"]',
+        '[role="radio"]',
+        '[role="menuitem"]',
+        '[role="tab"]',
+        '[role="switch"]',
+        '[role="textbox"]',
+        '[role="searchbox"]',
+        '[role="combobox"]',
+        '[role="listbox"]',
+        '[role="option"]',
+        '[role="slider"]',
         '[contenteditable="true"]',
         '[tabindex]:not([tabindex="-1"])',
-        '[class*="input"]', '[class*="Input"]',
-        '[class*="field"]', '[class*="Field"]',
-        '[class*="btn"]', '[class*="Btn"]', '[class*="button"]', '[class*="Button"]',
+        '[class*="input"]',
+        '[class*="Input"]',
+        '[class*="field"]',
+        '[class*="Field"]',
+        '[class*="btn"]',
+        '[class*="Btn"]',
+        '[class*="button"]',
+        '[class*="Button"]',
         '[placeholder]',
         '[onclick]',
-        '.MuiInputBase-root', '.MuiTextField-root', '.MuiButton-root',
-        '.ant-input', '.ant-select', '.ant-btn',
+        '.MuiInputBase-root',
+        '.MuiTextField-root',
+        '.MuiButton-root',
+        '.ant-input',
+        '.ant-select',
+        '.ant-btn',
       ].join(',');
 
       const nodes = Array.from(document.querySelectorAll(interactiveSelectors));
 
       const seen = new Set<Element>();
-      const visibleNodes = nodes.map(el => {
-        if (seen.has(el)) return null;
-        for (const seenEl of seen) {
-          if (seenEl.contains(el) || el.contains(seenEl)) {
-            seen.add(el);
-            return null;
+      const visibleNodes = nodes
+        .map((el) => {
+          if (seen.has(el)) return null;
+          for (const seenEl of seen) {
+            if (seenEl.contains(el) || el.contains(seenEl)) {
+              seen.add(el);
+              return null;
+            }
           }
-        }
-        seen.add(el);
+          seen.add(el);
 
-        const rect = el.getBoundingClientRect();
-        const style = window.getComputedStyle(el);
-        const isVisible = rect.width > 0 && rect.height > 0 &&
-          style.visibility !== 'hidden' &&
-          style.display !== 'none' &&
-          style.opacity !== '0';
-        return isVisible ? { el, rect } : null;
-      }).filter((item): item is { el: Element; rect: DOMRect } => item !== null).slice(0, 150);
+          const rect = el.getBoundingClientRect();
+          const style = window.getComputedStyle(el);
+          const isVisible =
+            rect.width > 0 &&
+            rect.height > 0 &&
+            style.visibility !== 'hidden' &&
+            style.display !== 'none' &&
+            style.opacity !== '0';
+          return isVisible ? { el, rect } : null;
+        })
+        .filter((item): item is { el: Element; rect: DOMRect } => item !== null)
+        .slice(0, 150);
 
       const discovered = visibleNodes.map((item, idx) => {
         const el = item.el as HTMLElement;
@@ -962,18 +1018,20 @@ export class BrowserService {
         };
       });
 
-      const accessibilityTree = discovered.map((el, idx) => {
-        const parts = [`[${idx}] ${el.tagName}`];
-        if (el.type) parts.push(`[${el.type}]`);
-        if (el.role) parts.push(`(role: ${el.role})`);
-        if (el.ariaLabel) parts.push(`aria: "${el.ariaLabel}"`);
-        if (el.placeholder) parts.push(`placeholder: "${el.placeholder}"`);
-        if (el.labelText) parts.push(`label: "${el.labelText}"`);
-        if (el.name) parts.push(`name: "${el.name}"`);
-        if (el.text && el.text !== el.placeholder) parts.push(`"${el.text}"`);
-        parts.push(`selector: ${el.selector}`);
-        return parts.join(' ');
-      }).join('\n');
+      const accessibilityTree = discovered
+        .map((el, idx) => {
+          const parts = [`[${idx}] ${el.tagName}`];
+          if (el.type) parts.push(`[${el.type}]`);
+          if (el.role) parts.push(`(role: ${el.role})`);
+          if (el.ariaLabel) parts.push(`aria: "${el.ariaLabel}"`);
+          if (el.placeholder) parts.push(`placeholder: "${el.placeholder}"`);
+          if (el.labelText) parts.push(`label: "${el.labelText}"`);
+          if (el.name) parts.push(`name: "${el.name}"`);
+          if (el.text && el.text !== el.placeholder) parts.push(`"${el.text}"`);
+          parts.push(`selector: ${el.selector}`);
+          return parts.join(' ');
+        })
+        .join('\n');
 
       return { accessibilityTree, elements: discovered };
     });

@@ -4,35 +4,39 @@ import { config } from './config';
 // Safe JSON stringify that handles circular references
 function safeStringify(obj: any, indent?: number): string {
   const seen = new WeakSet();
-  return JSON.stringify(obj, (key, value) => {
-    // Skip problematic keys from axios errors
-    if (['socket', 'request', 'response', 'config', '_httpMessage'].includes(key)) {
-      return undefined;
-    }
-    // Handle circular references
-    if (typeof value === 'object' && value !== null) {
-      if (seen.has(value)) {
-        return '[Circular]';
+  return JSON.stringify(
+    obj,
+    (key, value) => {
+      // Skip problematic keys from axios errors
+      if (['socket', 'request', 'response', 'config', '_httpMessage'].includes(key)) {
+        return undefined;
       }
-      seen.add(value);
-    }
-    // Handle Error objects
-    if (value instanceof Error) {
-      return {
-        name: value.name,
-        message: value.message,
-        stack: value.stack
-      };
-    }
-    return value;
-  }, indent);
+      // Handle circular references
+      if (typeof value === 'object' && value !== null) {
+        if (seen.has(value)) {
+          return '[Circular]';
+        }
+        seen.add(value);
+      }
+      // Handle Error objects
+      if (value instanceof Error) {
+        return {
+          name: value.name,
+          message: value.message,
+          stack: value.stack,
+        };
+      }
+      return value;
+    },
+    indent,
+  );
 }
 
 const logFormat = winston.format.combine(
   winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
   winston.format.errors({ stack: true }),
   winston.format.splat(),
-  winston.format.json()
+  winston.format.json(),
 );
 
 export const logger = winston.createLogger({
@@ -52,7 +56,7 @@ export const logger = winston.createLogger({
             }
           }
           return msg;
-        })
+        }),
       ),
     }),
     new winston.transports.File({
@@ -70,7 +74,7 @@ export const logger = winston.createLogger({
             }
           }
           return JSON.stringify({ timestamp, level, message, ...JSON.parse(metaStr || '{}') });
-        })
+        }),
       ),
     }),
     new winston.transports.File({
@@ -87,7 +91,7 @@ export const logger = winston.createLogger({
             }
           }
           return JSON.stringify(safeObj);
-        })
+        }),
       ),
     }),
   ],

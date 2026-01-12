@@ -12,7 +12,7 @@ export const AVAILABLE_TOOL_NAMES = [
   'fill_by_label',
 ] as const;
 
-export type ToolName = typeof AVAILABLE_TOOL_NAMES[number];
+export type ToolName = (typeof AVAILABLE_TOOL_NAMES)[number];
 
 export interface ToolParameter {
   name: string;
@@ -53,15 +53,30 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
     name: 'click',
     description: 'Click on an element using CSS selector or text content',
     parameters: [
-      { name: 'selector', type: 'string', description: 'CSS selector of the element', required: false },
-      { name: 'text', type: 'string', description: 'Text content to find and click', required: false },
+      {
+        name: 'selector',
+        type: 'string',
+        description: 'CSS selector of the element',
+        required: false,
+      },
+      {
+        name: 'text',
+        type: 'string',
+        description: 'Text content to find and click',
+        required: false,
+      },
     ],
   },
   {
     name: 'fill_input',
     description: 'Fill an input field with a value',
     parameters: [
-      { name: 'selector', type: 'string', description: 'CSS selector of the input field', required: true },
+      {
+        name: 'selector',
+        type: 'string',
+        description: 'CSS selector of the input field',
+        required: true,
+      },
       { name: 'value', type: 'string', description: 'Value to fill in the field', required: true },
     ],
   },
@@ -69,8 +84,18 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
     name: 'upload_file',
     description: 'Upload a file to a file input element',
     parameters: [
-      { name: 'selector', type: 'string', description: 'CSS selector of the file input', required: true },
-      { name: 'filePath', type: 'string', description: 'Path to the file on the agent', required: true },
+      {
+        name: 'selector',
+        type: 'string',
+        description: 'CSS selector of the file input',
+        required: true,
+      },
+      {
+        name: 'filePath',
+        type: 'string',
+        description: 'Path to the file on the agent',
+        required: true,
+      },
     ],
   },
   {
@@ -115,7 +140,12 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
     name: 'press_key',
     description: 'Press a keyboard key',
     parameters: [
-      { name: 'key', type: 'string', description: 'Key to press (Enter, Escape, etc.)', required: true },
+      {
+        name: 'key',
+        type: 'string',
+        description: 'Key to press (Enter, Escape, etc.)',
+        required: true,
+      },
     ],
   },
   {
@@ -130,7 +160,12 @@ export const AVAILABLE_TOOLS: ToolDefinition[] = [
     name: 'task_complete',
     description: 'Mark the task as completed',
     parameters: [
-      { name: 'success', type: 'boolean', description: 'Whether the task succeeded', required: true },
+      {
+        name: 'success',
+        type: 'boolean',
+        description: 'Whether the task succeeded',
+        required: true,
+      },
       { name: 'message', type: 'string', description: 'Completion message', required: true },
       { name: 'data', type: 'object', description: 'Optional result data', required: false },
     ],

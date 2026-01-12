@@ -31,7 +31,7 @@ export class Orchestrator {
       this.llmClient,
       this.taskManager,
       this.executionContext,
-      this.toolExecutor
+      this.toolExecutor,
     );
   }
 
@@ -54,7 +54,7 @@ export class Orchestrator {
     const task = this.taskManager.createTask(request);
     this.executionContext.initializeContext(task.id);
 
-    this.taskExecutor.execute(task.id, request.debug || false).catch(error => {
+    this.taskExecutor.execute(task.id, request.debug || false).catch((error) => {
       logger.error('Task execution failed', { taskId: task.id, error });
     });
 

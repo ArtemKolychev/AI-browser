@@ -1,9 +1,7 @@
 import { LLMResponse } from '../types/LLM';
 import { logger } from '../logger';
 
-export function normalizeToolCall(
-  call: LLMResponse['toolCall'],
-): LLMResponse['toolCall'] {
+export function normalizeToolCall(call: LLMResponse['toolCall']): LLMResponse['toolCall'] {
   if (!call) return undefined;
 
   const { tool, parameters } = call;
@@ -27,11 +25,7 @@ export function normalizeToolCall(
   }
 
   // Case 2: click with ONLY text → button by label (VALID)
-  if (
-    tool === 'click' &&
-    typeof parameters?.text === 'string' &&
-    !parameters.selector
-  ) {
+  if (tool === 'click' && typeof parameters?.text === 'string' && !parameters.selector) {
     logger.info('Detected button by label.');
     // This is likely a button click by visible text
     return call;

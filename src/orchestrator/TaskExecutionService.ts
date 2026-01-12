@@ -14,7 +14,7 @@ export class TaskExecutionService {
     private llmClient: ILLMClient,
     private taskManager: TaskManagerService,
     private executionContext: ExecutionContextService,
-    private toolExecutor: ToolExecutorService
+    private toolExecutor: ToolExecutorService,
   ) {}
 
   async execute(taskId: string, debug: boolean = false): Promise<void> {
@@ -27,7 +27,10 @@ export class TaskExecutionService {
     logger.info('Starting task execution', { taskId, description: task.description });
 
     // Reset LLM client state if it supports it
-    if ('resetState' in this.llmClient && typeof (this.llmClient as any).resetState === 'function') {
+    if (
+      'resetState' in this.llmClient &&
+      typeof (this.llmClient as any).resetState === 'function'
+    ) {
       (this.llmClient as any).resetState();
     }
 
@@ -38,7 +41,7 @@ export class TaskExecutionService {
       }
 
       // Wait for page to fully render
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, 1000));
 
       for (let stepNum = 1; stepNum <= task.maxSteps; stepNum++) {
         logger.info(`Executing step ${stepNum}/${task.maxSteps}`, { taskId });
@@ -53,7 +56,7 @@ export class TaskExecutionService {
           task.description,
           pageState,
           task.steps,
-          promptContext
+          promptContext,
         );
 
         const tools = PromptBuilder.buildTools();
@@ -89,7 +92,11 @@ export class TaskExecutionService {
 
         // Check if this exact action already failed
         if (this.executionContext.isFailedAction(taskId, tool, parameters)) {
-          logger.warn('LLM suggested a previously failed action - skipping', { taskId, tool, parameters });
+          logger.warn('LLM suggested a previously failed action - skipping', {
+            taskId,
+            tool,
+            parameters,
+          });
 
           // Add a synthetic error step and let LLM try again
           task.steps.push({
@@ -104,7 +111,7 @@ export class TaskExecutionService {
           this.executionContext.incrementConsecutiveFailures(taskId);
 
           // Don't execute, just continue to next iteration
-          await new Promise(resolve => setTimeout(resolve, 500));
+          await new Promise((resolve) => setTimeout(resolve, 500));
           continue;
         }
 
@@ -176,19 +183,18 @@ export class TaskExecutionService {
 
         // Adaptive delay based on action type
         const delay = tool === 'click' || tool === 'navigate' ? 1500 : 800;
-        await new Promise(resolve => setTimeout(resolve, delay));
+        await new Promise((resolve) => setTimeout(resolve, delay));
       }
 
       throw new Error(`Task did not complete within ${task.maxSteps} steps`);
-
     } catch (error) {
       const err = error as Error;
       logger.error('Task execution error', {
         taskId,
         error: {
           message: err.message,
-          stack: err.stack
-        }
+          stack: err.stack,
+        },
       });
       this.taskManager.updateTaskStatus(taskId, TaskStatus.FAILED, err.message);
       task.result = {

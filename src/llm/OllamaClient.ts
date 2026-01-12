@@ -29,10 +29,7 @@ export class OllamaClient implements ILLMClient {
    * Generates a tool call using Ollama /api/chat endpoint.
    * Ollama does NOT support native tool calls, so we always parse from text.
    */
-  async generateToolCall(
-    messages: LLMMessage[],
-    tools?: LLMTool[],
-  ): Promise<LLMResponse> {
+  async generateToolCall(messages: LLMMessage[], tools?: LLMTool[]): Promise<LLMResponse> {
     try {
       const startedAt = Date.now();
 

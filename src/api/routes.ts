@@ -63,7 +63,7 @@ export function createRoutes(orchestrator: Orchestrator): Router {
       description: task.description,
       url: task.url,
       status: task.status,
-      steps: task.steps.map(step => ({
+      steps: task.steps.map((step) => ({
         stepNumber: step.stepNumber,
         tool: step.tool,
         parameters: step.parameters,
@@ -100,7 +100,7 @@ export function createRoutes(orchestrator: Orchestrator): Router {
     const tasks = orchestrator.listTasks();
 
     res.json({
-      tasks: tasks.map(task => ({
+      tasks: tasks.map((task) => ({
         taskId: task.id,
         description: task.description,
         status: task.status,

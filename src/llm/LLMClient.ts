@@ -39,7 +39,11 @@ export class LLMClient implements ILLMClient {
   recordFailedAction(tool: string, parameters: any): void {
     const key = `${tool}:${JSON.stringify(parameters)}`;
     this.failedActions.add(key);
-    logger.info('Recorded failed action', { tool, parameters, totalFailed: this.failedActions.size });
+    logger.info('Recorded failed action', {
+      tool,
+      parameters,
+      totalFailed: this.failedActions.size,
+    });
   }
 
   // Check if action was already tried and failed
@@ -50,17 +54,20 @@ export class LLMClient implements ILLMClient {
 
   async generateToolCall(messages: LLMMessage[], tools?: LLMTool[]): Promise<LLMResponse> {
     try {
-      logger.info('Sending request to LLM', { messageCount: messages.length, toolsCount: tools?.length });
+      logger.info('Sending request to LLM', {
+        messageCount: messages.length,
+        toolsCount: tools?.length,
+      });
 
       const isDeepSeek = this.config.modelName.toLowerCase().includes('deepseek');
 
       // Increase temperature if we're seeing repeated actions
       let temperature = this.config.temperature;
       if (this.repeatCount > 0) {
-        temperature = Math.min(1.0, temperature + (this.repeatCount * 0.2));
+        temperature = Math.min(1.0, temperature + this.repeatCount * 0.2);
         logger.info('Increased temperature due to repeated actions', {
           repeatCount: this.repeatCount,
-          temperature
+          temperature,
         });
       }
 
@@ -86,11 +93,15 @@ export class LLMClient implements ILLMClient {
 
         let parameters = {};
         try {
-          parameters = typeof tc.function.arguments === 'string'
-            ? JSON.parse(tc.function.arguments)
-            : tc.function.arguments;
+          parameters =
+            typeof tc.function.arguments === 'string'
+              ? JSON.parse(tc.function.arguments)
+              : tc.function.arguments;
         } catch (e) {
-          logger.error('Failed to parse tool call arguments', { error: e, arguments: tc.function.arguments });
+          logger.error('Failed to parse tool call arguments', {
+            error: e,
+            arguments: tc.function.arguments,
+          });
         }
 
         toolCall = {
@@ -229,13 +240,20 @@ export class LLMClient implements ILLMClient {
           }
 
           // Support OpenAI-like format in text: { name: "...", arguments: {...} }
-          if (parsed.name && typeof parsed.name === 'string' && (parsed.arguments || parsed.parameters)) {
+          if (
+            parsed.name &&
+            typeof parsed.name === 'string' &&
+            (parsed.arguments || parsed.parameters)
+          ) {
             let parameters = parsed.arguments || parsed.parameters || {};
             if (typeof parameters === 'string') {
               try {
                 parameters = JSON.parse(parameters);
               } catch (e) {
-                logger.warn('Failed to parse arguments string in tool call', { error: e, arguments: parameters });
+                logger.warn('Failed to parse arguments string in tool call', {
+                  error: e,
+                  arguments: parameters,
+                });
               }
             }
             return {
@@ -254,7 +272,9 @@ export class LLMClient implements ILLMClient {
             };
           }
 
-          logger.debug('JSON candidate did not match any tool call format', { json: jsonStr.slice(0, 200) });
+          logger.debug('JSON candidate did not match any tool call format', {
+            json: jsonStr.slice(0, 200),
+          });
         } catch {
           continue;
         }
@@ -262,8 +282,8 @@ export class LLMClient implements ILLMClient {
 
       logger.warn('No valid tool call in JSON candidates', {
         candidatesCount: candidates.length,
-        candidates: candidates.map(c => c.slice(0, 500)),
-        fullContent: content.slice(0, 2000)
+        candidates: candidates.map((c) => c.slice(0, 500)),
+        fullContent: content.slice(0, 2000),
       });
       return undefined;
     } catch (error) {

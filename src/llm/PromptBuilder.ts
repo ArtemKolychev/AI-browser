@@ -10,7 +10,6 @@ interface BuildMessagesContext {
 }
 
 export class PromptBuilder {
-
   // System prompt - IMPROVED with strong anti-repetition rules
   static buildSystemPrompt(): string {
     return `You are an autonomous browser agent that interacts with web pages to complete tasks.
@@ -43,7 +42,7 @@ When you have successfully completed all required actions (form filled, buttons 
 call task_complete with success=true. Don't leave the task hanging.
 
 ## AVAILABLE TOOLS
-${AVAILABLE_TOOLS.map(t => `- **${t.name}**: ${t.description}`).join('\n')}
+${AVAILABLE_TOOLS.map((t) => `- **${t.name}**: ${t.description}`).join('\n')}
 
 ## TOOL USAGE
 
@@ -93,7 +92,7 @@ DO NOT use multi_tool_use, parallel tools, or multiple actions. ONE action only.
     taskDescription: string,
     pageState: PageState,
     previousSteps: TaskStep[],
-    context?: BuildMessagesContext
+    context?: BuildMessagesContext,
   ): string {
     const sections: string[] = [];
 
@@ -110,7 +109,7 @@ Consider if you're close to completing the task. If the main goal is achieved, u
     // Failed actions warning
     if (context?.failedActions && context.failedActions.length > 0) {
       sections.push(`## ⛔ FAILED ACTIONS - DO NOT REPEAT
-${context.failedActions.map(a => `- ${a}`).join('\n')}`);
+${context.failedActions.map((a) => `- ${a}`).join('\n')}`);
     }
 
     // Recovery mode warning
@@ -134,9 +133,10 @@ Try a completely different approach:
 
         // Определение индекса следующего шага для сравнения хешей
         const absoluteIdx = previousSteps.length - array.length + idx;
-        const nextStateHash = (absoluteIdx < previousSteps.length - 1)
-          ? previousSteps[absoluteIdx + 1].structuralHash
-          : pageState.structuralHash;
+        const nextStateHash =
+          absoluteIdx < previousSteps.length - 1
+            ? previousSteps[absoluteIdx + 1].structuralHash
+            : pageState.structuralHash;
 
         let loopWarning = '';
 
@@ -147,11 +147,14 @@ Try a completely different approach:
             if (step.structuralHash === nextStateHash) {
               // Дифференцированные предупреждения в зависимости от инструмента
               if (step.tool === 'click') {
-                loopWarning = ' ⚠️ State Warning: Click successful but page structure did not change. The element might be unresponsive or covered by an invisible layer. TRY A DIFFERENT SELECTOR OR SCROLL.';
+                loopWarning =
+                  ' ⚠️ State Warning: Click successful but page structure did not change. The element might be unresponsive or covered by an invisible layer. TRY A DIFFERENT SELECTOR OR SCROLL.';
               } else if (step.tool === 'scroll') {
-                loopWarning = ' ⚠️ State Warning: Scroll performed but no movement. You have reached the edge of the page.';
+                loopWarning =
+                  ' ⚠️ State Warning: Scroll performed but no movement. You have reached the edge of the page.';
               } else {
-                loopWarning = ' ⚠️ State Warning: Action performed but page state is identical. Verify if this step was necessary.';
+                loopWarning =
+                  ' ⚠️ State Warning: Action performed but page state is identical. Verify if this step was necessary.';
               }
             }
           }
@@ -164,14 +167,18 @@ Try a completely different approach:
 
       // Проверка на серию неудач (ошибки или зацикливание)
       const recentSteps = previousSteps.slice(-3);
-      const isStuck = recentSteps.length >= 2 && recentSteps.every((s, i, arr) => {
-        // Считаем шагом "застревания" либо явную ошибку, либо отсутствие смены хеша
-        const nextHash = arr[i+1]?.structuralHash || pageState.structuralHash;
-        return s.error || (s.structuralHash === nextHash && stateSensitiveTools.includes(s.tool));
-      });
+      const isStuck =
+        recentSteps.length >= 2 &&
+        recentSteps.every((s, i, arr) => {
+          // Считаем шагом "застревания" либо явную ошибку, либо отсутствие смены хеша
+          const nextHash = arr[i + 1]?.structuralHash || pageState.structuralHash;
+          return s.error || (s.structuralHash === nextHash && stateSensitiveTools.includes(s.tool));
+        });
 
       if (isStuck) {
-        sections.push(`⚠️ ATTENTION: You seem to be stuck. The last ${recentSteps.length} steps did not change the page state. Try scrolling, waiting, or interacting with a different element.`);
+        sections.push(
+          `⚠️ ATTENTION: You seem to be stuck. The last ${recentSteps.length} steps did not change the page state. Try scrolling, waiting, or interacting with a different element.`,
+        );
       }
     } else {
       sections.push(`## PREVIOUS STEPS\nNone yet.`);
@@ -184,32 +191,40 @@ Title: ${pageState.title}`);
 
     // Quick reference
     if (pageState.elements && pageState.elements.length > 0) {
-      const clickable = pageState.elements.filter(e =>
-        ['button', 'a'].includes(e.tagName) ||
-        e.role === 'button' || e.role === 'link' ||
-        e.role === 'checkbox' || e.type === 'checkbox' ||
-        e.type === 'submit'
-      ).slice(0, 10);
+      const clickable = pageState.elements
+        .filter(
+          (e) =>
+            ['button', 'a'].includes(e.tagName) ||
+            e.role === 'button' ||
+            e.role === 'link' ||
+            e.role === 'checkbox' ||
+            e.type === 'checkbox' ||
+            e.type === 'submit',
+        )
+        .slice(0, 10);
 
-      const inputs = pageState.elements.filter(e =>
-        ['input', 'textarea'].includes(e.tagName) ||
-        e.role === 'textbox'
-      ).slice(0, 8);
+      const inputs = pageState.elements
+        .filter((e) => ['input', 'textarea'].includes(e.tagName) || e.role === 'textbox')
+        .slice(0, 8);
 
       if (clickable.length > 0) {
-        const list = clickable.map(e => {
-          const label = this.getElementLabel(e);
-          const typeInfo = e.type ? ` [${e.type}]` : '';
-          return `  - "${label}"${typeInfo} → ${e.selector}`;
-        }).join('\n');
+        const list = clickable
+          .map((e) => {
+            const label = this.getElementLabel(e);
+            const typeInfo = e.type ? ` [${e.type}]` : '';
+            return `  - "${label}"${typeInfo} → ${e.selector}`;
+          })
+          .join('\n');
         sections.push(`### Clickable Elements\n${list}`);
       }
 
       if (inputs.length > 0) {
-        const list = inputs.map(e => {
-          const label = this.getElementLabel(e);
-          return `  - "${label}" → ${e.selector}`;
-        }).join('\n');
+        const list = inputs
+          .map((e) => {
+            const label = this.getElementLabel(e);
+            return `  - "${label}" → ${e.selector}`;
+          })
+          .join('\n');
         sections.push(`### Input Fields\n${list}`);
       }
     }
@@ -225,11 +240,11 @@ Choose ONE action. If task is complete, use task_complete with success=true.`);
   }
 
   static buildTools(): LLMTool[] {
-    return AVAILABLE_TOOLS.map(tool => {
+    return AVAILABLE_TOOLS.map((tool) => {
       const properties: Record<string, any> = {};
       const required: string[] = [];
 
-      tool.parameters.forEach(param => {
+      tool.parameters.forEach((param) => {
         properties[param.name] = {
           type: param.type === 'object' ? 'object' : param.type,
           description: param.description,
@@ -259,7 +274,7 @@ Choose ONE action. If task is complete, use task_complete with success=true.`);
     taskDescription: string,
     pageState: PageState,
     previousSteps: TaskStep[],
-    context?: BuildMessagesContext
+    context?: BuildMessagesContext,
   ): LLMMessage[] {
     const messages: LLMMessage[] = [
       {
@@ -273,11 +288,15 @@ Choose ONE action. If task is complete, use task_complete with success=true.`);
       for (const step of previousSteps) {
         messages.push({
           role: 'assistant',
-          content: JSON.stringify({
-            tool: step.tool,
-            parameters: step.parameters,
-            reasoning: step.reasoning || `Execute ${step.tool}`,
-          }, null, 2),
+          content: JSON.stringify(
+            {
+              tool: step.tool,
+              parameters: step.parameters,
+              reasoning: step.reasoning || `Execute ${step.tool}`,
+            },
+            null,
+            2,
+          ),
         });
 
         const resultContent = step.error
