@@ -27,6 +27,9 @@ export class TaskExecutionService {
   // Последний snapshot страницы
   private lastSnapshot: Map<string, PageSnapshot> = new Map();
 
+  // Token usage tracking per task
+  private tokenUsagePerTask: Map<string, { prompt: number; completion: number; total: number }> = new Map();
+
   constructor(
     private browserService: BrowserService,
     private llmClient: ILLMClient,
@@ -46,6 +49,7 @@ export class TaskExecutionService {
 
     // Инициализация tracking
     this.noChangeCounter.set(taskId, 0);
+    this.tokenUsagePerTask.set(taskId, { prompt: 0, completion: 0, total: 0 });
     this.resetLLMClientState();
 
     try {
@@ -75,9 +79,20 @@ export class TaskExecutionService {
   }
 
   private cleanup(taskId: string): void {
+    const tokenUsage = this.tokenUsagePerTask.get(taskId);
+    if (tokenUsage) {
+      logger.info('Task token usage summary', {
+        taskId,
+        promptTokens: tokenUsage.prompt,
+        completionTokens: tokenUsage.completion,
+        totalTokens: tokenUsage.total,
+      });
+    }
+
     this.executionContext.deleteContext(taskId);
     this.noChangeCounter.delete(taskId);
     this.lastSnapshot.delete(taskId);
+    this.tokenUsagePerTask.delete(taskId);
   }
 
   private resetLLMClientState(): void {
@@ -123,6 +138,28 @@ export class TaskExecutionService {
 
     const llmResponse = await this.llmClient.generateToolCall(messages, tools);
 
+    // Track token usage
+    if (llmResponse.tokenUsage) {
+      const currentUsage = this.tokenUsagePerTask.get(taskId) || { prompt: 0, completion: 0, total: 0 };
+      const updatedUsage = {
+        prompt: currentUsage.prompt + llmResponse.tokenUsage.promptTokens,
+        completion: currentUsage.completion + llmResponse.tokenUsage.completionTokens,
+        total: currentUsage.total + llmResponse.tokenUsage.totalTokens,
+      };
+      this.tokenUsagePerTask.set(taskId, updatedUsage);
+
+      logger.info('LLM response token usage', {
+        taskId,
+        stepNum,
+        stepTokens: {
+          prompt: llmResponse.tokenUsage.promptTokens,
+          completion: llmResponse.tokenUsage.completionTokens,
+          total: llmResponse.tokenUsage.totalTokens,
+        },
+        cumulativeTokens: updatedUsage,
+      });
+    }
+
     if (llmResponse.error || !llmResponse.toolCall) {
       this.handleLLMError(taskId, task, stepNum, llmResponse);
       return false;
@@ -143,7 +180,14 @@ export class TaskExecutionService {
       return false;
     }
 
-    logger.info('LLM decision', { taskId, stepNum, tool, parameters, reasoning });
+    logger.info('LLM decision', {
+      taskId,
+      stepNum,
+      tool,
+      parameters,
+      reasoning,
+      cumulativeTokens: this.tokenUsagePerTask.get(taskId),
+    });
 
     // === SNAPSHOT ДО ДЕЙСТВИЯ ===
     const snapshotBefore = PageChangeDetector.createSnapshot(pageState);

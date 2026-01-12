@@ -1,7 +1,7 @@
-import axios, { AxiosInstance, AxiosError } from 'axios';
-import { LLMConfig, LLMMessage, LLMResponse, LLMTool, ILLMClient } from '../types/LLM';
-import { logger } from '../logger';
-import { config } from '../config';
+import axios, {AxiosError, AxiosInstance} from 'axios';
+import {ILLMClient, LLMConfig, LLMMessage, LLMResponse, LLMTool} from '../types/LLM';
+import {logger} from '../logger';
+import {config} from '../config';
 
 export class LLMClient implements ILLMClient {
   private client: AxiosInstance;
@@ -85,6 +85,20 @@ export class LLMClient implements ILLMClient {
       const content = message?.content;
       const toolCalls = message?.tool_calls;
 
+      // Extract token usage from response
+      const tokenUsage = response.data.usage
+        ? {
+            promptTokens: response.data.usage.prompt_tokens || 0,
+            completionTokens: response.data.usage.completion_tokens || 0,
+            totalTokens: response.data.usage.total_tokens || 0,
+          }
+        : undefined;
+
+      logger.debug('LLM request completed', {
+        model: this.config.modelName,
+        tokenUsage,
+      });
+
       let toolCall: LLMResponse['toolCall'] = undefined;
 
       if (toolCalls && toolCalls.length > 0) {
@@ -153,6 +167,7 @@ export class LLMClient implements ILLMClient {
       return {
         toolCall,
         rawResponse: content || JSON.stringify(message),
+        tokenUsage,
       };
     } catch (error) {
       const errorMessage = this.extractErrorMessage(error);
@@ -276,7 +291,7 @@ export class LLMClient implements ILLMClient {
             json: jsonStr.slice(0, 200),
           });
         } catch {
-          continue;
+
         }
       }
 

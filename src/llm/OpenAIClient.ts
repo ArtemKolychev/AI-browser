@@ -1,7 +1,7 @@
-import axios, { AxiosInstance, AxiosError } from 'axios';
-import { LLMConfig, LLMMessage, LLMResponse, LLMTool, ILLMClient } from '../types/LLM';
-import { logger } from '../logger';
-import { config } from '../config';
+import axios, {AxiosError, AxiosInstance} from 'axios';
+import {ILLMClient, LLMConfig, LLMMessage, LLMResponse, LLMTool} from '../types/LLM';
+import {logger} from '../logger';
+import {config} from '../config';
 
 export class OpenAIClient implements ILLMClient {
   private client: AxiosInstance;
@@ -69,6 +69,20 @@ export class OpenAIClient implements ILLMClient {
       const message = response.data.choices?.[0]?.message;
       const content = message?.content;
       const toolCalls = message?.tool_calls;
+
+      // Extract token usage from response
+      const tokenUsage = response.data.usage
+        ? {
+            promptTokens: response.data.usage.prompt_tokens || 0,
+            completionTokens: response.data.usage.completion_tokens || 0,
+            totalTokens: response.data.usage.total_tokens || 0,
+          }
+        : undefined;
+
+      logger.debug('OpenAI request completed', {
+        model: this.config.modelName,
+        tokenUsage,
+      });
 
       let toolCall: LLMResponse['toolCall'] = undefined;
 
@@ -161,6 +175,7 @@ export class OpenAIClient implements ILLMClient {
       return {
         toolCall,
         rawResponse: JSON.stringify(message),
+        tokenUsage,
       };
     } catch (error) {
       const errorMessage = this.extractErrorMessage(error);
@@ -288,7 +303,7 @@ export class OpenAIClient implements ILLMClient {
             };
           }
         } catch {
-          continue;
+
         }
       }
 

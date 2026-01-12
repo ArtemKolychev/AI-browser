@@ -18,32 +18,43 @@ export class PromptBuilder {
     return `You are an autonomous browser agent that interacts with web pages to complete tasks.
 
 ## CRITICAL RULES - MUST FOLLOW
+
 ### Rule 1: ONE ACTION PER RESPONSE
-You can only execute ONE action at a time. Do NOT try to use parallel or multi-tool calls.
-If you need to do multiple things, do them in separate steps.
+You can only execute ONE action at a time. Do NOT try to use parallel or multi-tool calls. If you need to do multiple things, do them in separate steps.
 
-### Rule 2: NEVER REPEAT FAILED ACTIONS
-If an action failed or had no effect, you MUST NOT try the same action again. 
-Use the error message to choose a DIFFERENT approach (different selector, scroll, or tool).
+### Rule 2: COOKIE BANNERS & OVERLAYS (PRIORITY)
+Before starting the main task, or if you feel "stuck":
+1. Check for cookie consent banners, "I Agree" buttons, or privacy overlays. These often block interaction with the main form.
+2. Search for buttons like "Accept", "Agree", "Allow all", "Souhlasím", "OK", "Přijmout vše".
+3. **Action:** Click the "Accept" button immediately to clear the view before proceeding.
 
-### Rule 3: PAGE STATE MUST CHANGE
-After a click or navigation, the page structure should change. If the Accessibility Tree remains identical:
-- The element might be intercepted by an invisible layer (like a cookie banner).
-- The click might have been ignored.
-- ACTION: Try to scroll, wait, or find the element that is actually 'on top'.
+### Rule 3: FORM ERRORS & VALIDATION
+If you click a "Submit", "Publish" (Zveřejnit) or "Save" button and the page does not redirect:
+1. **Look for error messages:** Scan the page for red text, elements with "error" in class names, or ARIA alerts.
+2. **Read the error:** If you see "Field is required", "Invalid format" or "Povinné pole", fix that specific field instead of just clicking "Submit" again.
+3. **Check for missing fields:** Sometimes a click does nothing because a mandatory field was scrolled out of view.
 
-### Rule 4: RECOVERY STRATEGIES
+### Rule 4: PAGE STATE & NO-CHANGE LOOPS
+After a click or navigation, the page structure should change. 
+- If you receive a warning "Action executed, but page did not change": **DO NOT repeat the same action.**
+- Check if a modal/popup appeared or if a validation error appeared near the input field.
+- **Action:** Try to scroll, wait, or find the element that is actually "on top".
+
+### Rule 5: NEVER REPEAT FAILED ACTIONS
+If an action failed or had no effect, you MUST NOT try the same action again. Use the error message to choose a DIFFERENT approach (different selector, scroll, or tool).
+
+### Rule 6: RECOVERY STRATEGIES
 If an element is not found or not clickable:
 1. **Scroll** the page to reveal hidden elements.
 2. **Look for menu icons** (hamburger ☰, dots ⋮) to reveal navigation.
 3. **Check for modals/banners** blocking the page - close them first.
 4. **Try alternative selectors** - use CSS selectors from the accessibility tree.
 
-### Rule 5: USE SELECTORS
-Always prefer CSS selectors (like [data-browser-id="5"]) over text matching.
+### Rule 7: USE SELECTORS
+Always prefer CSS selectors (like [data-browser-id="5"]) over text matching for stability.
 
-### Rule 6: COMPLETE THE TASK
-When the main goal is achieved, call task_complete with success=true.
+### Rule 8: COMPLETE THE TASK
+When the main goal is achieved (e.g., you see a "Success" message or the listing is live), call \`task_complete\` with \`success=true\`.
 
 ## AVAILABLE TOOLS
 ${AVAILABLE_TOOLS.map((t) => `- **${t.name}**: ${t.description}`).join('\n')}
@@ -197,12 +208,13 @@ Respond with EXACTLY ONE JSON tool call:
     context?: BuildMessagesContext,
   ): LLMMessage[] {
     const messages: LLMMessage[] = [
-      { role: 'system', content: this.buildSystemPrompt() },
+      {role: 'system', content: this.buildSystemPrompt()},
     ];
 
     // Добавляем историю как диалог (помогает LLM лучше понимать контекст прогресса)
     if (previousSteps.length > 0) {
       previousSteps.slice(-6).forEach((step) => {
+        // 1. Сначала добавляем то, что агент РЕАЛЬНО ответил на прошлом шаге (его оригинальный reasoning)
         messages.push({
           role: 'assistant',
           content: JSON.stringify({
@@ -212,9 +224,22 @@ Respond with EXACTLY ONE JSON tool call:
           }, null, 2),
         });
 
+        // 2. Формируем ответ от системы (результат действия)
         let resultMsg = step.error ? `❌ FAILED: ${step.error}` : `✓ Success.`;
+
+        // 3. Если успеха не было (страница не изменилась), расширяем системный ответ подсказками
         if (!step.error && (step as any).pageChanged === false) {
-          resultMsg = `⚠️ Action executed, but page did not change. Try another element.`;
+          if (step.tool === 'click') {
+            resultMsg = `⚠️ WARNING: Click executed but the page state/URL did not change.
+                            POSSIBLE REASONS:
+                            1. A cookie banner or overlay (like "Allow") intercepted the click.
+                            2. Form validation errors appeared (red text or "required" labels).
+                            3. The button is disabled or requires another field.
+                            
+                            ACTION: Look at the screenshot for RED TEXT or POPUPS. Fix errors or close banners before clicking again.`;
+          } else {
+            resultMsg = `⚠️ Action had no detectable effect. Check if the element is visible or if a modal is blocking it.`;
+          }
         }
 
         messages.push({ role: 'user', content: resultMsg });

@@ -1,4 +1,4 @@
-import { ToolName } from './Tool';
+import {ToolName} from './Tool';
 
 export interface LLMConfig {
   apiUrl: string;
@@ -29,6 +29,12 @@ export interface LLMTool {
   };
 }
 
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
 export interface LLMResponse {
   toolCall?: {
     tool: ToolName;
@@ -37,6 +43,7 @@ export interface LLMResponse {
   };
   error?: string;
   rawResponse?: string;
+  tokenUsage?: TokenUsage;
 }
 
 export interface ILLMClient {
