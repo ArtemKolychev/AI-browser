@@ -40,40 +40,6 @@ export class BrowserService {
     logger.info('Browser service initialized');
   }
 
-  async close(): Promise<void> {
-    logger.info('Closing browser service');
-    await this.page?.close();
-    await this.context?.close();
-    await this.browser?.close();
-    this.page = null;
-    this.context = null;
-    this.browser = null;
-  }
-
-  private ensureInitialized(): void {
-    if (!this.page) {
-      throw new Error('Browser not initialized. Call initialize() first.');
-    }
-  }
-
-  setTaskId(taskId: string): void {
-    this.taskId = taskId;
-    this.screenshotCounter = 0;
-  }
-
-  private async captureScreenshot(actionName: string): Promise<void> {
-    try {
-      this.screenshotCounter++;
-      const filename = `${this.taskId}_${this.screenshotCounter.toString().padStart(3, '0')}_${actionName}.png`;
-      const filepath = path.join(config.storage.screenshotsDir, filename);
-      await fs.mkdir(config.storage.screenshotsDir, { recursive: true });
-      await this.page!.screenshot({ path: filepath, fullPage: false });
-      logger.info(`Screenshot saved: ${filename}`);
-    } catch (error) {
-      logger.warn(`Failed to capture screenshot for ${actionName}:`, { error });
-    }
-  }
-
   // Navigation
   async navigate(url: string): Promise<ToolResult> {
     this.ensureInitialized();
@@ -144,368 +110,6 @@ export class BrowserService {
     } catch (error) {
       logger.error('Click failed', { error, selector, text });
       return { success: false, error: (error as Error).message };
-    }
-  }
-
-  // Click by CSS selector with multiple strategies
-  private async clickBySelector(selector: string): Promise<ToolResult> {
-    logger.debug(`Starting click operation for selector: ${selector}`);
-
-    // Strategy 1: Direct click
-    try {
-      const elementInfo = await this.getElementInfo(selector);
-      logger.debug(`Strategy 1: Direct click - element found: ${elementInfo.found}`, { selector, elementInfo });
-
-      if (elementInfo.found) {
-        await this.page!.click(selector, { timeout: 5000 });
-        logger.info(`Direct click succeeded for selector: ${selector}`, {
-          selector,
-          element: elementInfo.html,
-          tagName: elementInfo.tagName,
-          classList: elementInfo.classList,
-          id: elementInfo.id,
-        });
-        await this.randomDelay();
-        return { success: true };
-      }
-    } catch (e) {
-      logger.debug(`Direct click failed for selector: ${selector}`, { error: (e as Error).message });
-    }
-
-    // Strategy 2: Scroll into view + click
-    try {
-      const element = await this.page!.$(selector);
-      if (element) {
-        const elementInfo = await this.getElementInfo(selector);
-        logger.debug(`Strategy 2: Scroll + click`, { selector, elementInfo });
-
-        await element.scrollIntoViewIfNeeded();
-        await this.randomDelay();
-        await element.click({ timeout: 3000 });
-        logger.info(`Scroll + click succeeded for selector: ${selector}`, { selector, ...elementInfo });
-        return { success: true };
-      }
-    } catch (e) {
-      logger.debug(`Scroll + click failed`, { error: (e as Error).message });
-    }
-
-    // Strategy 3: Force click (bypasses actionability checks)
-    try {
-      logger.debug(`Strategy 3: Force click`, { selector });
-      const elementInfo = await this.getElementInfo(selector);
-
-      await this.page!.click(selector, { force: true, timeout: 5000 });
-      logger.info(`Force click succeeded for selector: ${selector}`, { selector, ...elementInfo });
-      return { success: true };
-    } catch (e) {
-      logger.debug(`Force click failed`, { error: (e as Error).message });
-    }
-
-    // Strategy 4: JavaScript click
-    try {
-      logger.debug(`Strategy 4: JavaScript click`, { selector });
-      const elementInfo = await this.getElementInfo(selector);
-
-      const clicked = await this.page!.evaluate((sel) => {
-        const el = document.querySelector(sel) as HTMLElement;
-        if (el) {
-          el.click();
-          return true;
-        }
-        return false;
-      }, selector);
-
-      if (clicked) {
-        logger.info(`JS click succeeded for selector: ${selector}`, { selector, ...elementInfo });
-        await this.randomDelay();
-        return { success: true };
-      }
-    } catch (e) {
-      logger.debug(`JS click failed`, { error: (e as Error).message });
-    }
-
-    // Strategy 5: Click by coordinates
-    try {
-      logger.debug(`Strategy 5: Click by coordinates`, { selector });
-      const element = await this.page!.$(selector);
-      if (element) {
-        const box = await element.boundingBox();
-        if (box) {
-          const elementInfo = await this.getElementInfo(selector);
-          await this.page!.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-          logger.info(`Coordinate click succeeded for selector: ${selector}`, {
-            selector,
-            coordinates: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-            ...elementInfo,
-          });
-          return { success: true };
-        }
-      }
-    } catch (e) {
-      logger.debug(`Coordinate click failed`, { error: (e as Error).message });
-    }
-
-    const elementInfo = await this.getElementInfo(selector);
-    const errorMsg = `All click strategies failed for selector: ${selector}. Element may not exist or be interactable.`;
-
-    logger.error(errorMsg, {
-      selector,
-      elementFound: elementInfo.found,
-      elementInfo: elementInfo.found ? elementInfo : 'Element not found',
-    });
-
-    return { success: false, error: errorMsg };
-  }
-
-  // Helper: Get detailed element information for logging
-  private async getElementInfo(selector: string): Promise<any> {
-    try {
-      return await this.page!.evaluate((sel) => {
-        const el = document.querySelector(sel);
-        if (!el) {
-          return { found: false };
-        }
-
-        const htmlEl = el as HTMLElement;
-        const rect = htmlEl.getBoundingClientRect();
-
-        return {
-          found: true,
-          tagName: el.tagName,
-          id: el.id || null,
-          classList: Array.from(el.classList),
-          html: el.outerHTML.substring(0, 200), // First 200 chars
-          textContent: htmlEl.textContent?.substring(0, 100) || null,
-          isVisible: rect.width > 0 && rect.height > 0,
-          position: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
-          isClickable: htmlEl.offsetParent !== null,
-        };
-      }, selector);
-    } catch (error) {
-      logger.debug(`Failed to get element info for ${selector}`, { error: (error as Error).message });
-      return { found: false };
-    }
-  }
-
-  // IMPROVED: Click by text with fuzzy matching and alternative search
-  private async clickByText(text: string): Promise<ToolResult> {
-    logger.debug(`Starting click by text operation: "${text}"`);
-
-    // Strategy 1: Exact text match
-    try {
-      logger.debug(`Strategy 1: Exact text match for: "${text}"`);
-      const exactLocator = this.page!.locator(`text="${text}"`).first();
-      const count = await exactLocator.count();
-
-      if (count > 0) {
-        const elementInfo = await this.page!.evaluate((searchText) => {
-          const el = Array.from(document.querySelectorAll('*')).find(
-            (e) => e.textContent?.trim() === searchText
-          ) as HTMLElement | undefined;
-          if (!el) return { found: false };
-          return {
-            found: true,
-            tagName: el.tagName,
-            html: el.outerHTML.substring(0, 200),
-            textContent: el.textContent?.substring(0, 100),
-          };
-        }, text);
-
-        await exactLocator.scrollIntoViewIfNeeded();
-        await exactLocator.click({ timeout: 3000 });
-        logger.info(`Exact text click succeeded for: "${text}"`, {
-          text,
-          matchCount: count,
-          ...elementInfo,
-        });
-        return { success: true };
-      }
-    } catch (e) {
-      logger.debug(`Exact text click failed for: "${text}"`, { error: (e as Error).message });
-    }
-
-    // Strategy 2: Case-insensitive text match
-    try {
-      logger.debug(`Strategy 2: Case-insensitive text match for: "${text}"`);
-      const ciLocator = this.page!.locator(`text=${text}`).first();
-      const count = await ciLocator.count();
-
-      if (count > 0) {
-        await ciLocator.scrollIntoViewIfNeeded();
-        await ciLocator.click({ timeout: 3000 });
-        logger.info(`Case-insensitive text click succeeded for: "${text}"`, { text, matchCount: count });
-        return { success: true };
-      }
-    } catch (e) {
-      logger.debug(`Case-insensitive text click failed`, { error: (e as Error).message });
-    }
-
-    // Strategy 3: Role-based search (buttons, links)
-    try {
-      logger.debug(`Strategy 3: Button role search for: "${text}"`);
-      const buttonLocator = this.page!.getByRole('button', { name: text }).first();
-      const buttonCount = await buttonLocator.count();
-
-      if (buttonCount > 0) {
-        await buttonLocator.scrollIntoViewIfNeeded();
-        await buttonLocator.click({ timeout: 3000 });
-        logger.info(`Button role click succeeded for: "${text}"`, { text, matchCount: buttonCount });
-        return { success: true };
-      }
-    } catch (e) {
-      logger.debug(`Button role click failed`, { error: (e as Error).message });
-    }
-
-    try {
-      logger.debug(`Strategy 3b: Link role search for: "${text}"`);
-      const linkLocator = this.page!.getByRole('link', { name: text }).first();
-      const linkCount = await linkLocator.count();
-
-      if (linkCount > 0) {
-        await linkLocator.scrollIntoViewIfNeeded();
-        await linkLocator.click({ timeout: 3000 });
-        logger.info(`Link role click succeeded for: "${text}"`, { text, matchCount: linkCount });
-        return { success: true };
-      }
-    } catch (e) {
-      logger.debug(`Link role click failed`, { error: (e as Error).message });
-    }
-
-    // Strategy 4: Partial text match (contains)
-    try {
-      logger.debug(`Strategy 4: Partial text match for: "${text}"`);
-      const partialLocator = this.page!.locator(`*:has-text("${text}")`).first();
-      const count = await partialLocator.count();
-
-      if (count > 0) {
-        // Find the most specific (smallest) element containing this text
-        const result = await this.page!.evaluate((searchText) => {
-          const elements = Array.from(document.querySelectorAll('*'));
-          let bestMatch: HTMLElement | null = null;
-          let smallestArea = Infinity;
-
-          for (const el of elements) {
-            const htmlEl = el as HTMLElement;
-            if (htmlEl.innerText?.includes(searchText)) {
-              const rect = htmlEl.getBoundingClientRect();
-              const area = rect.width * rect.height;
-              if (area > 0 && area < smallestArea && rect.width > 10 && rect.height > 10) {
-                smallestArea = area;
-                bestMatch = htmlEl;
-              }
-            }
-          }
-
-          if (bestMatch) {
-            // Try to find a clickable parent
-            let clickable: HTMLElement | null = bestMatch;
-            while (
-              clickable &&
-              !['A', 'BUTTON'].includes(clickable.tagName) &&
-              clickable.getAttribute('role') !== 'button'
-            ) {
-              clickable = clickable.parentElement;
-            }
-            (clickable || bestMatch).click();
-            return {
-              success: true,
-              tagName: (clickable || bestMatch).tagName,
-              html: (clickable || bestMatch).outerHTML.substring(0, 200),
-            };
-          }
-          return { success: false };
-        }, text);
-
-        if (result.success) {
-          logger.info(`Partial text match click succeeded for: "${text}"`, { text, ...result });
-          return { success: true };
-        }
-      }
-    } catch (e) {
-      logger.debug(`Partial text match failed`, { error: (e as Error).message });
-    }
-
-    // Strategy 5: Search in entire page and click by coordinates
-    try {
-      logger.debug(`Strategy 5: Text search + coordinate click for: "${text}"`);
-      const found = await this.page!.evaluate((searchText) => {
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
-
-        let node;
-        while ((node = walker.nextNode())) {
-          if (node.textContent?.toLowerCase().includes(searchText.toLowerCase())) {
-            const parent = node.parentElement;
-            if (parent) {
-              const rect = parent.getBoundingClientRect();
-              if (rect.width > 0 && rect.height > 0) {
-                return {
-                  x: rect.x + rect.width / 2,
-                  y: rect.y + rect.height / 2,
-                  tagName: parent.tagName,
-                  html: parent.outerHTML.substring(0, 200),
-                };
-              }
-            }
-          }
-        }
-        return null;
-      }, text);
-
-      if (found) {
-        await this.page!.mouse.click(found.x, found.y);
-        logger.info(`Text search + coordinate click succeeded for: "${text}"`, {
-          text,
-          coordinates: { x: found.x, y: found.y },
-          ...found,
-        });
-        return { success: true };
-      }
-    } catch (e) {
-      logger.debug(`Text search click failed`, { error: (e as Error).message });
-    }
-
-    // If nothing worked, provide helpful error with available alternatives
-    const availableElements = await this.findSimilarElements(text);
-    let errorMsg = `Element with text "${text}" not found or not clickable.`;
-
-    if (availableElements.length > 0) {
-      errorMsg += ` Similar elements found: ${availableElements.slice(0, 5).join(', ')}`;
-    }
-
-    logger.error(errorMsg, { text, availableElements });
-
-    return { success: false, error: errorMsg };
-  }
-
-  // Helper: Find elements with similar text
-  private async findSimilarElements(text: string): Promise<string[]> {
-    try {
-      return await this.page!.evaluate((searchText) => {
-        const clickable = document.querySelectorAll(
-          'a, button, [role="button"], [role="link"], [onclick]',
-        );
-        const similar: string[] = [];
-        const lowerSearch = searchText.toLowerCase();
-
-        clickable.forEach((el) => {
-          const innerText = (el as HTMLElement).innerText?.trim();
-          if (innerText && innerText.length < 100) {
-            // Check for partial match or similar words
-            const lowerText = innerText.toLowerCase();
-            if (
-              lowerText.includes(lowerSearch) ||
-              lowerSearch.includes(lowerText) ||
-              lowerText.split(/\s+/).some((word) => lowerSearch.includes(word))
-            ) {
-              similar.push(innerText);
-            }
-          }
-        });
-
-        return similar;
-      }, text);
-    } catch {
-      return [];
     }
   }
 
@@ -1215,239 +819,6 @@ export class BrowserService {
     }
   }
 
-  // IMPROVED: Discover all interactive elements
-  private async discoverElements(): Promise<{
-    accessibilityTree: string;
-    elements: PageElement[];
-  }> {
-    this.ensureInitialized();
-    return await this.page!.evaluate(() => {
-      // Clear previous IDs
-      document
-        .querySelectorAll('[data-browser-id]')
-        .forEach((el) => el.removeAttribute('data-browser-id'));
-
-      const interactiveSelectors = [
-        'input',
-        'textarea',
-        'select',
-        'button',
-        'a[href]',
-        '[role="button"]',
-        '[role="link"]',
-        '[role="checkbox"]',
-        '[role="radio"]',
-        '[role="menuitem"]',
-        '[role="tab"]',
-        '[role="switch"]',
-        '[role="textbox"]',
-        '[role="searchbox"]',
-        '[role="combobox"]',
-        '[role="listbox"]',
-        '[role="option"]',
-        '[role="slider"]',
-        '[contenteditable="true"]',
-        '[tabindex]:not([tabindex="-1"])',
-        '[class*="input"]',
-        '[class*="Input"]',
-        '[class*="field"]',
-        '[class*="Field"]',
-        '[class*="btn"]',
-        '[class*="Btn"]',
-        '[class*="button"]',
-        '[class*="Button"]',
-        '[placeholder]',
-        '[onclick]',
-        '.MuiInputBase-root',
-        '.MuiTextField-root',
-        '.MuiButton-root',
-        '.ant-input',
-        '.ant-select',
-        '.ant-btn',
-      ].join(',');
-
-      const nodes = Array.from(document.querySelectorAll(interactiveSelectors));
-
-      const seen = new Set<Element>();
-      const visibleNodes = nodes
-        .map((el) => {
-          if (seen.has(el)) return null;
-          for (const seenEl of seen) {
-            if (seenEl.contains(el) || el.contains(seenEl)) {
-              seen.add(el);
-              return null;
-            }
-          }
-          seen.add(el);
-
-          const rect = el.getBoundingClientRect();
-          const style = window.getComputedStyle(el);
-          const isVisible =
-            rect.width > 0 &&
-            rect.height > 0 &&
-            style.visibility !== 'hidden' &&
-            style.display !== 'none' &&
-            style.opacity !== '0';
-          return isVisible ? { el, rect } : null;
-        })
-        .filter((item): item is { el: Element; rect: DOMRect } => item !== null)
-        .slice(0, 150);
-
-      // First pass: check for form-level validation errors
-      const formLevelErrors: Set<string> = new Set();
-      const allContainers = new Set<HTMLElement>();
-
-      // Collect all form containers and check for validation errors
-      for (const item of visibleNodes) {
-        const el = item.el as HTMLElement;
-        const container = el.closest('form') || el.closest('[role="form"]') || el.closest('fieldset');
-        if (container) {
-          allContainers.add(container);
-        }
-      }
-
-      // Check each container for form-level error messages
-      for (const container of allContainers) {
-        const errorElements = container.querySelectorAll('[role="alert"], .error, .error-message, [class*="error"], [class*="Error"], [class*="invalid"], [aria-live="polite"], [aria-live="assertive"]');
-        let hasFormError = false;
-        Array.from(errorElements).forEach((errorEl) => {
-          const errorText = errorEl.textContent?.trim().toLowerCase() || '';
-          // Check if it's a form-level error (not field-specific)
-          if (errorText.length > 0 && !errorText.includes('this field') && !errorText.includes('this input')) {
-            hasFormError = true;
-          }
-        });
-        if (hasFormError) {
-          formLevelErrors.add(container.className);
-        }
-      }
-
-      const discovered = visibleNodes.map((item, idx) => {
-        const el = item.el as HTMLElement;
-        const browserId = idx.toString();
-        el.setAttribute('data-browser-id', browserId);
-
-        const inputEl = el as HTMLInputElement;
-        const ariaLabel = el.getAttribute('aria-label') || '';
-        const ariaPlaceholder = el.getAttribute('aria-placeholder') || '';
-        const placeholder = inputEl.placeholder || ariaPlaceholder || '';
-        const name = inputEl.name || '';
-        const id = el.id || '';
-
-        let labelText = '';
-        if (id) {
-          const label = document.querySelector(`label[for="${id}"]`);
-          if (label) labelText = label.textContent?.trim() || '';
-        }
-        if (!labelText) {
-          const parentLabel = el.closest('label');
-          if (parentLabel) labelText = parentLabel.textContent?.trim() || '';
-        }
-
-        let text = el.innerText?.trim().slice(0, 100) || '';
-        if (!text && inputEl.value) text = `value: ${inputEl.value.slice(0, 50)}`;
-
-        // Validation error detection
-        const ariaInvalid = el.getAttribute('aria-invalid') === 'true';
-
-        // Check for red border (common error indicator)
-        const style = window.getComputedStyle(el);
-        const borderColor = style.borderColor || '';
-        const hasRedBorder = borderColor.toLowerCase().includes('red') ||
-                             borderColor.toLowerCase().includes('rgb(255, 0') ||
-                             el.classList.toString().toLowerCase().includes('error') ||
-                             el.classList.toString().toLowerCase().includes('invalid');
-
-        // Find error message near the element
-        let errorMessage = '';
-        let hasErrorMessage = false;
-        const container = el.closest('div, fieldset, form') || el.parentElement;
-        if (container) {
-          // Look for error messages in common locations
-          const errorElement = container.querySelector(
-            '[role="alert"], .error, .error-message, [class*="error"], [class*="Error"], [class*="invalid"]'
-          );
-          if (errorElement) {
-            errorMessage = errorElement.textContent?.trim().slice(0, 100) || '';
-            hasErrorMessage = errorMessage.length > 0;
-          }
-        }
-
-        // If there's a form-level error and this is an empty input field, mark it as invalid
-        let isInvalidDueToFormError = false;
-        if (formLevelErrors.size > 0 && ['input', 'textarea'].includes(el.tagName.toLowerCase())) {
-          const inputValue = inputEl.value?.trim() || '';
-          // Mark empty required fields or any empty input when form has errors
-          if (inputValue.length === 0) {
-            isInvalidDueToFormError = true;
-            if (!errorMessage) {
-              errorMessage = 'This field is required';
-              hasErrorMessage = true;
-            }
-          }
-        }
-
-        return {
-          selector: `[data-browser-id="${browserId}"]`,
-          tagName: el.tagName.toLowerCase(),
-          text,
-          type: inputEl.type || '',
-          placeholder,
-          role: el.getAttribute('role') || '',
-          ariaLabel,
-          name,
-          id,
-          labelText,
-          visible: true,
-          x: item.rect.x,
-          y: item.rect.y,
-          width: item.rect.width,
-          height: item.rect.height,
-          ariaInvalid,
-          hasRedBorder,
-          errorMessage,
-          hasErrorMessage,
-          validationStatus: ariaInvalid || hasRedBorder || isInvalidDueToFormError ? 'invalid' : (hasErrorMessage ? 'invalid' : 'none'),
-        } as PageElement;
-      });
-
-      const accessibilityTree = discovered
-        .map((el, idx) => {
-          const parts = [`[${idx}] ${el.tagName}`];
-          if (el.type) parts.push(`[${el.type}]`);
-          if (el.role) parts.push(`(role: ${el.role})`);
-          if (el.ariaLabel) parts.push(`aria: "${el.ariaLabel}"`);
-          if (el.placeholder) parts.push(`placeholder: "${el.placeholder}"`);
-          if (el.labelText) parts.push(`label: "${el.labelText}"`);
-          if (el.name) parts.push(`name: "${el.name}"`);
-          if (el.text && el.text !== el.placeholder) parts.push(`"${el.text}"`);
-
-          // Add validation error indicators
-          if ((el as any).ariaInvalid) parts.push('⚠️ INVALID');
-          if ((el as any).hasRedBorder) parts.push('🔴 RED_BORDER');
-          if ((el as any).errorMessage) parts.push(`ERROR: "${(el as any).errorMessage}"`);
-
-          parts.push(`selector: ${el.selector}`);
-          return parts.join(' ');
-        })
-        .join('\n');
-
-      return { accessibilityTree, elements: discovered };
-    });
-  }
-
-  // Get accessibility tree
-  private async getAccessibilityTree(): Promise<string> {
-    const { accessibilityTree } = await this.discoverElements();
-    return accessibilityTree;
-  }
-
-  // Get interactive elements
-  async getInteractiveElements(): Promise<PageElement[]> {
-    const { elements } = await this.discoverElements();
-    return elements;
-  }
-
   // Get current page state
   async getPageState(): Promise<PageState> {
     this.ensureInitialized();
@@ -1590,5 +961,616 @@ export class BrowserService {
   //randomDelay 2-4 sec
   private async randomDelay(): Promise<void> {
     await this.page!.waitForTimeout (Math.random() * 2000 + 2000)
+  }
+
+  // IMPROVED: Discover all interactive elements
+  private async discoverElements(): Promise<{
+    accessibilityTree: string;
+    elements: PageElement[];
+  }> {
+    this.ensureInitialized();
+    return await this.page!.evaluate(() => {
+      // Clear previous IDs
+      document
+        .querySelectorAll('[data-browser-id]')
+        .forEach((el) => el.removeAttribute('data-browser-id'));
+
+      const interactiveSelectors = [
+        'input',
+        'textarea',
+        'select',
+        'button',
+        'a[href]',
+        '[role="button"]',
+        '[role="link"]',
+        '[role="checkbox"]',
+        '[role="radio"]',
+        '[role="menuitem"]',
+        '[role="tab"]',
+        '[role="switch"]',
+        '[role="textbox"]',
+        '[role="searchbox"]',
+        '[role="combobox"]',
+        '[role="listbox"]',
+        '[role="option"]',
+        '[role="slider"]',
+        '[contenteditable="true"]',
+        '[tabindex]:not([tabindex="-1"])',
+        '[class*="input"]',
+        '[class*="Input"]',
+        '[class*="field"]',
+        '[class*="Field"]',
+        '[class*="btn"]',
+        '[class*="Btn"]',
+        '[class*="button"]',
+        '[class*="Button"]',
+        '[placeholder]',
+        '[onclick]',
+        '.MuiInputBase-root',
+        '.MuiTextField-root',
+        '.MuiButton-root',
+        '.ant-input',
+        '.ant-select',
+        '.ant-btn',
+      ].join(',');
+
+      const nodes = Array.from(document.querySelectorAll(interactiveSelectors));
+
+      const seen = new Set<Element>();
+      const visibleNodes = nodes
+        .map((el) => {
+          if (seen.has(el)) return null;
+          for (const seenEl of seen) {
+            if (seenEl.contains(el) || el.contains(seenEl)) {
+              seen.add(el);
+              return null;
+            }
+          }
+          seen.add(el);
+
+          const rect = el.getBoundingClientRect();
+          const style = window.getComputedStyle(el);
+          const isVisible =
+            rect.width > 0 &&
+            rect.height > 0 &&
+            style.visibility !== 'hidden' &&
+            style.display !== 'none' &&
+            style.opacity !== '0';
+          return isVisible ? { el, rect } : null;
+        })
+        .filter((item): item is { el: Element; rect: DOMRect } => item !== null)
+        .slice(0, 150);
+
+      // First pass: check for form-level validation errors
+      const formLevelErrors: Set<string> = new Set();
+      const allContainers = new Set<HTMLElement>();
+
+      // Collect all form containers and check for validation errors
+      for (const item of visibleNodes) {
+        const el = item.el as HTMLElement;
+        const container = el.closest('form') || el.closest('[role="form"]') || el.closest('fieldset');
+        if (container) {
+          allContainers.add(container);
+        }
+      }
+
+      // Check each container for form-level error messages
+      for (const container of allContainers) {
+        const errorElements = container.querySelectorAll('[role="alert"], .error, .error-message, [class*="error"], [class*="Error"], [class*="invalid"], [aria-live="polite"], [aria-live="assertive"]');
+        let hasFormError = false;
+        Array.from(errorElements).forEach((errorEl) => {
+          const errorText = errorEl.textContent?.trim().toLowerCase() || '';
+          // Check if it's a form-level error (not field-specific)
+          if (errorText.length > 0 && !errorText.includes('this field') && !errorText.includes('this input')) {
+            hasFormError = true;
+          }
+        });
+        if (hasFormError) {
+          formLevelErrors.add(container.className);
+        }
+      }
+
+      const discovered = visibleNodes.map((item, idx) => {
+        const el = item.el as HTMLElement;
+        const browserId = idx.toString();
+        el.setAttribute('data-browser-id', browserId);
+
+        const inputEl = el as HTMLInputElement;
+        const ariaLabel = el.getAttribute('aria-label') || '';
+        const ariaPlaceholder = el.getAttribute('aria-placeholder') || '';
+        const placeholder = inputEl.placeholder || ariaPlaceholder || '';
+        const name = inputEl.name || '';
+        const id = el.id || '';
+
+        let labelText = '';
+        if (id) {
+          const label = document.querySelector(`label[for="${id}"]`);
+          if (label) labelText = label.textContent?.trim() || '';
+        }
+        if (!labelText) {
+          const parentLabel = el.closest('label');
+          if (parentLabel) labelText = parentLabel.textContent?.trim() || '';
+        }
+
+        let text = el.innerText?.trim().slice(0, 100) || '';
+        if (!text && inputEl.value) text = `value: ${inputEl.value.slice(0, 50)}`;
+
+        // Validation error detection
+        const ariaInvalid = el.getAttribute('aria-invalid') === 'true';
+
+        // Check for red border (common error indicator)
+        const style = window.getComputedStyle(el);
+        const borderColor = style.borderColor || '';
+        const hasRedBorder = borderColor.toLowerCase().includes('red') ||
+          borderColor.toLowerCase().includes('rgb(255, 0') ||
+          el.classList.toString().toLowerCase().includes('error') ||
+          el.classList.toString().toLowerCase().includes('invalid');
+
+        // Find error message near the element
+        let errorMessage = '';
+        let hasErrorMessage = false;
+        const container = el.closest('div, fieldset, form') || el.parentElement;
+        if (container) {
+          // Look for error messages in common locations
+          const errorElement = container.querySelector(
+            '[role="alert"], .error, .error-message, [class*="error"], [class*="Error"], [class*="invalid"]'
+          );
+          if (errorElement) {
+            errorMessage = errorElement.textContent?.trim().slice(0, 100) || '';
+            hasErrorMessage = errorMessage.length > 0;
+          }
+        }
+
+        // If there's a form-level error and this is an empty input field, mark it as invalid
+        let isInvalidDueToFormError = false;
+        if (formLevelErrors.size > 0 && ['input', 'textarea'].includes(el.tagName.toLowerCase())) {
+          const inputValue = inputEl.value?.trim() || '';
+          // Mark empty required fields or any empty input when form has errors
+          if (inputValue.length === 0) {
+            isInvalidDueToFormError = true;
+            if (!errorMessage) {
+              errorMessage = 'This field is required';
+              hasErrorMessage = true;
+            }
+          }
+        }
+
+        return {
+          selector: `[data-browser-id="${browserId}"]`,
+          tagName: el.tagName.toLowerCase(),
+          text,
+          type: inputEl.type || '',
+          placeholder,
+          role: el.getAttribute('role') || '',
+          ariaLabel,
+          name,
+          id,
+          labelText,
+          visible: true,
+          x: item.rect.x,
+          y: item.rect.y,
+          width: item.rect.width,
+          height: item.rect.height,
+          ariaInvalid,
+          hasRedBorder,
+          errorMessage,
+          hasErrorMessage,
+          validationStatus: ariaInvalid || hasRedBorder || isInvalidDueToFormError ? 'invalid' : (hasErrorMessage ? 'invalid' : 'none'),
+        } as PageElement;
+      });
+
+      const accessibilityTree = discovered
+        .map((el, idx) => {
+          const parts = [`[${idx}] ${el.tagName}`];
+          if (el.type) parts.push(`[${el.type}]`);
+          if (el.role) parts.push(`(role: ${el.role})`);
+          if (el.ariaLabel) parts.push(`aria: "${el.ariaLabel}"`);
+          if (el.placeholder) parts.push(`placeholder: "${el.placeholder}"`);
+          if (el.labelText) parts.push(`label: "${el.labelText}"`);
+          if (el.name) parts.push(`name: "${el.name}"`);
+          if (el.text && el.text !== el.placeholder) parts.push(`"${el.text}"`);
+
+          // Add validation error indicators
+          if ((el as any).ariaInvalid) parts.push('⚠️ INVALID');
+          if ((el as any).hasRedBorder) parts.push('🔴 RED_BORDER');
+          if ((el as any).errorMessage) parts.push(`ERROR: "${(el as any).errorMessage}"`);
+
+          parts.push(`selector: ${el.selector}`);
+          return parts.join(' ');
+        })
+        .join('\n');
+
+      return { accessibilityTree, elements: discovered };
+    });
+  }
+
+  // Get accessibility tree
+  private async getAccessibilityTree(): Promise<string> {
+    const { accessibilityTree } = await this.discoverElements();
+    return accessibilityTree;
+  }
+  
+  private ensureInitialized(): void {
+    if (!this.page) {
+      throw new Error('Browser not initialized. Call initialize() first.');
+    }
+  }
+
+  private async captureScreenshot(actionName: string): Promise<void> {
+    try {
+      this.screenshotCounter++;
+      const filename = `${this.taskId}_${this.screenshotCounter.toString().padStart(3, '0')}_${actionName}.png`;
+      const filepath = path.join(config.storage.screenshotsDir, filename);
+      await fs.mkdir(config.storage.screenshotsDir, { recursive: true });
+      await this.page!.screenshot({ path: filepath, fullPage: false });
+      logger.info(`Screenshot saved: ${filename}`);
+    } catch (error) {
+      logger.warn(`Failed to capture screenshot for ${actionName}:`, { error });
+    }
+  }
+
+
+  // Helper: Find elements with similar text
+  private async findSimilarElements(text: string): Promise<string[]> {
+    try {
+      return await this.page!.evaluate((searchText) => {
+        const clickable = document.querySelectorAll(
+          'a, button, [role="button"], [role="link"], [onclick]',
+        );
+        const similar: string[] = [];
+        const lowerSearch = searchText.toLowerCase();
+
+        clickable.forEach((el) => {
+          const innerText = (el as HTMLElement).innerText?.trim();
+          if (innerText && innerText.length < 100) {
+            // Check for partial match or similar words
+            const lowerText = innerText.toLowerCase();
+            if (
+              lowerText.includes(lowerSearch) ||
+              lowerSearch.includes(lowerText) ||
+              lowerText.split(/\s+/).some((word) => lowerSearch.includes(word))
+            ) {
+              similar.push(innerText);
+            }
+          }
+        });
+
+        return similar;
+      }, text);
+    } catch {
+      return [];
+    }
+  }
+
+
+
+  // Click by CSS selector with multiple strategies
+  private async clickBySelector(selector: string): Promise<ToolResult> {
+    logger.debug(`Starting click operation for selector: ${selector}`);
+
+    // Strategy 1: Direct click
+    try {
+      const elementInfo = await this.getElementInfo(selector);
+      logger.debug(`Strategy 1: Direct click - element found: ${elementInfo.found}`, { selector, elementInfo });
+
+      if (elementInfo.found) {
+        await this.page!.click(selector, { timeout: 5000 });
+        logger.info(`Direct click succeeded for selector: ${selector}`, {
+          selector,
+          element: elementInfo.html,
+          tagName: elementInfo.tagName,
+          classList: elementInfo.classList,
+          id: elementInfo.id,
+        });
+        await this.randomDelay();
+        return { success: true };
+      }
+    } catch (e) {
+      logger.debug(`Direct click failed for selector: ${selector}`, { error: (e as Error).message });
+    }
+
+    // Strategy 2: Scroll into view + click
+    try {
+      const element = await this.page!.$(selector);
+      if (element) {
+        const elementInfo = await this.getElementInfo(selector);
+        logger.debug(`Strategy 2: Scroll + click`, { selector, elementInfo });
+
+        await element.scrollIntoViewIfNeeded();
+        await this.randomDelay();
+        await element.click({ timeout: 3000 });
+        logger.info(`Scroll + click succeeded for selector: ${selector}`, { selector, ...elementInfo });
+        return { success: true };
+      }
+    } catch (e) {
+      logger.debug(`Scroll + click failed`, { error: (e as Error).message });
+    }
+
+    // Strategy 3: Force click (bypasses actionability checks)
+    try {
+      logger.debug(`Strategy 3: Force click`, { selector });
+      const elementInfo = await this.getElementInfo(selector);
+
+      await this.page!.click(selector, { force: true, timeout: 5000 });
+      logger.info(`Force click succeeded for selector: ${selector}`, { selector, ...elementInfo });
+      return { success: true };
+    } catch (e) {
+      logger.debug(`Force click failed`, { error: (e as Error).message });
+    }
+
+    // Strategy 4: JavaScript click
+    try {
+      logger.debug(`Strategy 4: JavaScript click`, { selector });
+      const elementInfo = await this.getElementInfo(selector);
+
+      const clicked = await this.page!.evaluate((sel) => {
+        const el = document.querySelector(sel) as HTMLElement;
+        if (el) {
+          el.click();
+          return true;
+        }
+        return false;
+      }, selector);
+
+      if (clicked) {
+        logger.info(`JS click succeeded for selector: ${selector}`, { selector, ...elementInfo });
+        await this.randomDelay();
+        return { success: true };
+      }
+    } catch (e) {
+      logger.debug(`JS click failed`, { error: (e as Error).message });
+    }
+
+    // Strategy 5: Click by coordinates
+    try {
+      logger.debug(`Strategy 5: Click by coordinates`, { selector });
+      const element = await this.page!.$(selector);
+      if (element) {
+        const box = await element.boundingBox();
+        if (box) {
+          const elementInfo = await this.getElementInfo(selector);
+          await this.page!.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+          logger.info(`Coordinate click succeeded for selector: ${selector}`, {
+            selector,
+            coordinates: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+            ...elementInfo,
+          });
+          return { success: true };
+        }
+      }
+    } catch (e) {
+      logger.debug(`Coordinate click failed`, { error: (e as Error).message });
+    }
+
+    const elementInfo = await this.getElementInfo(selector);
+    const errorMsg = `All click strategies failed for selector: ${selector}. Element may not exist or be interactable.`;
+
+    logger.error(errorMsg, {
+      selector,
+      elementFound: elementInfo.found,
+      elementInfo: elementInfo.found ? elementInfo : 'Element not found',
+    });
+
+    return { success: false, error: errorMsg };
+  }
+
+  // Helper: Get detailed element information for logging
+  private async getElementInfo(selector: string): Promise<any> {
+    try {
+      return await this.page!.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) {
+          return { found: false };
+        }
+
+        const htmlEl = el as HTMLElement;
+        const rect = htmlEl.getBoundingClientRect();
+
+        return {
+          found: true,
+          tagName: el.tagName,
+          id: el.id || null,
+          classList: Array.from(el.classList),
+          html: el.outerHTML.substring(0, 200), // First 200 chars
+          textContent: htmlEl.textContent?.substring(0, 100) || null,
+          isVisible: rect.width > 0 && rect.height > 0,
+          position: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
+          isClickable: htmlEl.offsetParent !== null,
+        };
+      }, selector);
+    } catch (error) {
+      logger.debug(`Failed to get element info for ${selector}`, { error: (error as Error).message });
+      return { found: false };
+    }
+  }
+
+  // IMPROVED: Click by text with fuzzy matching and alternative search
+  private async clickByText(text: string): Promise<ToolResult> {
+    logger.debug(`Starting click by text operation: "${text}"`);
+
+    // Strategy 1: Exact text match
+    try {
+      logger.debug(`Strategy 1: Exact text match for: "${text}"`);
+      const exactLocator = this.page!.locator(`text="${text}"`).first();
+      const count = await exactLocator.count();
+
+      if (count > 0) {
+        const elementInfo = await this.page!.evaluate((searchText) => {
+          const el = Array.from(document.querySelectorAll('*')).find(
+            (e) => e.textContent?.trim() === searchText
+          ) as HTMLElement | undefined;
+          if (!el) return { found: false };
+          return {
+            found: true,
+            tagName: el.tagName,
+            html: el.outerHTML.substring(0, 200),
+            textContent: el.textContent?.substring(0, 100),
+          };
+        }, text);
+
+        await exactLocator.scrollIntoViewIfNeeded();
+        await exactLocator.click({ timeout: 3000 });
+        logger.info(`Exact text click succeeded for: "${text}"`, {
+          text,
+          matchCount: count,
+          ...elementInfo,
+        });
+        return { success: true };
+      }
+    } catch (e) {
+      logger.debug(`Exact text click failed for: "${text}"`, { error: (e as Error).message });
+    }
+
+    // Strategy 2: Case-insensitive text match
+    try {
+      logger.debug(`Strategy 2: Case-insensitive text match for: "${text}"`);
+      const ciLocator = this.page!.locator(`text=${text}`).first();
+      const count = await ciLocator.count();
+
+      if (count > 0) {
+        await ciLocator.scrollIntoViewIfNeeded();
+        await ciLocator.click({ timeout: 3000 });
+        logger.info(`Case-insensitive text click succeeded for: "${text}"`, { text, matchCount: count });
+        return { success: true };
+      }
+    } catch (e) {
+      logger.debug(`Case-insensitive text click failed`, { error: (e as Error).message });
+    }
+
+    // Strategy 3: Role-based search (buttons, links)
+    try {
+      logger.debug(`Strategy 3: Button role search for: "${text}"`);
+      const buttonLocator = this.page!.getByRole('button', { name: text }).first();
+      const buttonCount = await buttonLocator.count();
+
+      if (buttonCount > 0) {
+        await buttonLocator.scrollIntoViewIfNeeded();
+        await buttonLocator.click({ timeout: 3000 });
+        logger.info(`Button role click succeeded for: "${text}"`, { text, matchCount: buttonCount });
+        return { success: true };
+      }
+    } catch (e) {
+      logger.debug(`Button role click failed`, { error: (e as Error).message });
+    }
+
+    try {
+      logger.debug(`Strategy 3b: Link role search for: "${text}"`);
+      const linkLocator = this.page!.getByRole('link', { name: text }).first();
+      const linkCount = await linkLocator.count();
+
+      if (linkCount > 0) {
+        await linkLocator.scrollIntoViewIfNeeded();
+        await linkLocator.click({ timeout: 3000 });
+        logger.info(`Link role click succeeded for: "${text}"`, { text, matchCount: linkCount });
+        return { success: true };
+      }
+    } catch (e) {
+      logger.debug(`Link role click failed`, { error: (e as Error).message });
+    }
+
+    // Strategy 4: Partial text match (contains)
+    try {
+      logger.debug(`Strategy 4: Partial text match for: "${text}"`);
+      const partialLocator = this.page!.locator(`*:has-text("${text}")`).first();
+      const count = await partialLocator.count();
+
+      if (count > 0) {
+        // Find the most specific (smallest) element containing this text
+        const result = await this.page!.evaluate((searchText) => {
+          const elements = Array.from(document.querySelectorAll('*'));
+          let bestMatch: HTMLElement | null = null;
+          let smallestArea = Infinity;
+
+          for (const el of elements) {
+            const htmlEl = el as HTMLElement;
+            if (htmlEl.innerText?.includes(searchText)) {
+              const rect = htmlEl.getBoundingClientRect();
+              const area = rect.width * rect.height;
+              if (area > 0 && area < smallestArea && rect.width > 10 && rect.height > 10) {
+                smallestArea = area;
+                bestMatch = htmlEl;
+              }
+            }
+          }
+
+          if (bestMatch) {
+            // Try to find a clickable parent
+            let clickable: HTMLElement | null = bestMatch;
+            while (
+              clickable &&
+              !['A', 'BUTTON'].includes(clickable.tagName) &&
+              clickable.getAttribute('role') !== 'button'
+              ) {
+              clickable = clickable.parentElement;
+            }
+            (clickable || bestMatch).click();
+            return {
+              success: true,
+              tagName: (clickable || bestMatch).tagName,
+              html: (clickable || bestMatch).outerHTML.substring(0, 200),
+            };
+          }
+          return { success: false };
+        }, text);
+
+        if (result.success) {
+          logger.info(`Partial text match click succeeded for: "${text}"`, { text, ...result });
+          return { success: true };
+        }
+      }
+    } catch (e) {
+      logger.debug(`Partial text match failed`, { error: (e as Error).message });
+    }
+
+    // Strategy 5: Search in entire page and click by coordinates
+    try {
+      logger.debug(`Strategy 5: Text search + coordinate click for: "${text}"`);
+      const found = await this.page!.evaluate((searchText) => {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+
+        let node;
+        while ((node = walker.nextNode())) {
+          if (node.textContent?.toLowerCase().includes(searchText.toLowerCase())) {
+            const parent = node.parentElement;
+            if (parent) {
+              const rect = parent.getBoundingClientRect();
+              if (rect.width > 0 && rect.height > 0) {
+                return {
+                  x: rect.x + rect.width / 2,
+                  y: rect.y + rect.height / 2,
+                  tagName: parent.tagName,
+                  html: parent.outerHTML.substring(0, 200),
+                };
+              }
+            }
+          }
+        }
+        return null;
+      }, text);
+
+      if (found) {
+        await this.page!.mouse.click(found.x, found.y);
+        logger.info(`Text search + coordinate click succeeded for: "${text}"`, {
+          text,
+          coordinates: { x: found.x, y: found.y },
+          ...found,
+        });
+        return { success: true };
+      }
+    } catch (e) {
+      logger.debug(`Text search click failed`, { error: (e as Error).message });
+    }
+
+    // If nothing worked, provide helpful error with available alternatives
+    const availableElements = await this.findSimilarElements(text);
+    let errorMsg = `Element with text "${text}" not found or not clickable.`;
+
+    if (availableElements.length > 0) {
+      errorMsg += ` Similar elements found: ${availableElements.slice(0, 5).join(', ')}`;
+    }
+
+    logger.error(errorMsg, { text, availableElements });
+
+    return { success: false, error: errorMsg };
   }
 }

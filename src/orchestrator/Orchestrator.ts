@@ -45,11 +45,6 @@ export class Orchestrator {
     logger.info('Orchestrator initialized');
   }
 
-  async shutdown(): Promise<void> {
-    logger.info('Shutting down orchestrator');
-    await this.browserService.close();
-  }
-
   async createTask(request: CreateTaskRequest): Promise<Task> {
     const task = this.taskManager.createTask(request);
     this.executionContext.initializeContext(task.id);
