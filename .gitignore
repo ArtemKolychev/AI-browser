@@ -10,3 +10,7 @@ models/*.gguf
 coverage
 .vscode
 .idea
+
+# Test web
+test-web/node_modules
+test-web/package-lock.json

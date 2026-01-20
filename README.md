@@ -256,6 +256,53 @@ LOG_LEVEL=info
 DEBUG_MODE=false
 ```
 
+## Тестирование
+
+Проект включает интеграционные тесты для BrowserService с использованием dummy web приложения.
+
+### Быстрый запуск тестов
+
+```bash
+# Запустить тесты (автоматически запустит test-web сервер)
+./run-tests.sh
+
+# Или вручную:
+docker-compose up -d test-web
+npm test
+```
+
+### Что тестируется
+
+- ✓ Клики по кнопкам (по селектору и тексту)
+- ✓ Навигация по ссылкам
+- ✓ Кастомные компоненты (div с role="button")
+- ✓ Динамические элементы (появляющиеся с задержкой)
+- ✓ Элементы за overlay
+- ✓ ARIA labels
+- ✓ Клики по координатам
+- ✓ Обработка ошибок
+
+### Архитектура тестов
+
+```
+tests/
+├── integration/
+│   └── BrowserService.click.test.ts  # Тесты для метода click()
+├── setup.ts                          # Настройка окружения
+├── teardown.ts                       # Очистка
+└── README.md                         # Детальная документация
+
+test-web/                             # Dummy web приложение
+├── pages/
+│   ├── index.html                    # Главная страница
+│   └── click-tests.html              # Страница с тестами кликов
+├── server.js                         # Express сервер
+├── Dockerfile
+└── package.json
+```
+
+Подробнее: [tests/README.md](tests/README.md)
+
 ## Структура проекта
 
 ```
@@ -278,6 +325,10 @@ src/AI-Browser/
 │       ├── Tool.ts
 │       ├── Browser.ts
 │       └── LLM.ts
+├── tests/
+│   ├── integration/          # Интеграционные тесты
+│   └── README.md            # Документация по тестам
+├── test-web/                # Dummy web для тестирования
 ├── docker-compose.yml
 ├── Dockerfile
 ├── package.json

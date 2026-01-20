@@ -1,0 +1,12 @@
+{
+  "name": "test-web",
+  "version": "1.0.0",
+  "description": "Dummy web application for testing BrowserService",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}

@@ -33,6 +33,26 @@ services:
     #           count: 1
     #           capabilities: [gpu]
 
+  # Test Web Service (for testing BrowserService)
+  test-web:
+    build:
+      context: ./test-web
+      dockerfile: Dockerfile
+    container_name: test-web
+    tty: true
+    ports:
+      - "3002:3001"
+    expose:
+      - 3001
+    networks:
+      - ai-browser-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3001/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
   # AI Browser Agent Service
   ai-browser:
     build:
@@ -40,6 +60,12 @@ services:
       dockerfile: Dockerfile
     ports:
       - "${PORT:-3001}:3001"
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
     environment:
       - NODE_ENV=${NODE_ENV:-development}
       - PORT=3001

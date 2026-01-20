@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Click Tests</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 1000px;
+      margin: 20px auto;
+      padding: 20px;
+    }
+    .test-section {
+      margin: 30px 0;
+      padding: 20px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      background-color: #f9f9f9;
+    }
+    .test-section h3 {
+      margin-top: 0;
+      color: #333;
+    }
+    button, .btn {
+      padding: 10px 20px;
+      margin: 5px;
+      cursor: pointer;
+      border: 1px solid #0066cc;
+      background-color: white;
+      color: #0066cc;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    button:hover, .btn:hover {
+      background-color: #0066cc;
+      color: white;
+    }
+    .result {
+      margin-top: 10px;
+      padding: 10px;
+      background-color: #e8f4f8;
+      border-left: 4px solid #0066cc;
+      display: none;
+    }
+    .result.show {
+      display: block;
+    }
+    .hidden-button {
+      display: none;
+    }
+    .overlay-container {
+      position: relative;
+      height: 100px;
+    }
+    .overlay-button {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      z-index: 10;
+    }
+    .overlay-cover {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 200px;
+      height: 60px;
+      background-color: rgba(255, 0, 0, 0.3);
+      z-index: 5;
+      pointer-events: none;
+    }
+    a {
+      color: #0066cc;
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    .custom-component {
+      display: inline-block;
+      padding: 10px 20px;
+      margin: 5px;
+      background-color: #28a745;
+      color: white;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .custom-component:hover {
+      background-color: #218838;
+    }
+    #delayed-button {
+      opacity: 0;
+      transition: opacity 0.5s;
+    }
+    #delayed-button.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <h1>Click Tests Page</h1>
+  <p>This page contains various clickable elements for testing.</p>
+
+  <!-- Test 1: Simple Button Click -->
+  <div class="test-section">
+    <h3>Test 1: Simple Button Click</h3>
+    <button id="simple-button">Click Me</button>
+    <div id="simple-result" class="result"></div>
+  </div>
+
+  <!-- Test 2: Button with Text -->
+  <div class="test-section">
+    <h3>Test 2: Click by Text</h3>
+    <button id="text-button">Submit Form</button>
+    <div id="text-result" class="result"></div>
+  </div>
+
+  <!-- Test 3: Link Click -->
+  <div class="test-section">
+    <h3>Test 3: Link Click (Navigation)</h3>
+    <a href="/success" id="nav-link">Go to Success Page</a>
+  </div>
+
+  <!-- Test 4: Div with onclick -->
+  <div class="test-section">
+    <h3>Test 4: Custom Component Click (div with role="button")</h3>
+    <div class="custom-component" role="button" id="custom-button" tabindex="0">
+      Custom Button Component
+    </div>
+    <div id="custom-result" class="result"></div>
+  </div>
+
+  <!-- Test 5: Delayed Appearance -->
+  <div class="test-section">
+    <h3>Test 5: Delayed Button (appears after 1 second)</h3>
+    <button id="trigger-delayed">Show Delayed Button</button>
+    <button id="delayed-button" class="hidden-button">I appeared with delay!</button>
+    <div id="delayed-result" class="result"></div>
+  </div>
+
+  <!-- Test 6: Multiple Buttons with Same Text -->
+  <div class="test-section">
+    <h3>Test 6: Multiple Buttons with Same Text</h3>
+    <button class="duplicate-button" data-index="1">Click</button>
+    <button class="duplicate-button" data-index="2">Click</button>
+    <button class="duplicate-button" data-index="3">Click</button>
+    <div id="duplicate-result" class="result"></div>
+  </div>
+
+  <!-- Test 7: Button Behind Overlay -->
+  <div class="test-section">
+    <h3>Test 7: Button with Overlay (requires special handling)</h3>
+    <div class="overlay-container">
+      <button id="overlay-button" class="overlay-button">Button Under Overlay</button>
+      <div class="overlay-cover"></div>
+    </div>
+    <div id="overlay-result" class="result"></div>
+  </div>
+
+  <!-- Test 8: Dynamic Button Creation -->
+  <div class="test-section">
+    <h3>Test 8: Dynamically Created Button</h3>
+    <button id="create-dynamic">Create Dynamic Button</button>
+    <div id="dynamic-container"></div>
+    <div id="dynamic-result" class="result"></div>
+  </div>
+
+  <!-- Test 9: Button with ARIA -->
+  <div class="test-section">
+    <h3>Test 9: Button with ARIA Label</h3>
+    <button id="aria-button" aria-label="Close Dialog">×</button>
+    <div id="aria-result" class="result"></div>
+  </div>
+
+  <!-- Test 10: Coordinates Click -->
+  <div class="test-section">
+    <h3>Test 10: Click at Specific Coordinates</h3>
+    <div id="click-area" style="width: 300px; height: 100px; border: 2px dashed #0066cc; position: relative; cursor: crosshair;">
+      <span style="position: absolute; top: 10px; left: 10px; color: #666;">Click anywhere in this area</span>
+    </div>
+    <div id="coords-result" class="result"></div>
+  </div>
+
+  <script>
+    // Test 1: Simple Button
+    document.getElementById('simple-button').addEventListener('click', function() {
+      const result = document.getElementById('simple-result');
+      result.textContent = '✓ Simple button clicked successfully!';
+      result.classList.add('show');
+    });
+
+    // Test 2: Text Button
+    document.getElementById('text-button').addEventListener('click', function() {
+      const result = document.getElementById('text-result');
+      result.textContent = '✓ Submit Form button clicked!';
+      result.classList.add('show');
+    });
+
+    // Test 4: Custom Component
+    document.getElementById('custom-button').addEventListener('click', function() {
+      const result = document.getElementById('custom-result');
+      result.textContent = '✓ Custom component clicked!';
+      result.classList.add('show');
+    });
+
+    // Test 5: Delayed Button
+    document.getElementById('trigger-delayed').addEventListener('click', function() {
+      setTimeout(() => {
+        const delayedBtn = document.getElementById('delayed-button');
+        delayedBtn.style.display = 'inline-block';
+        delayedBtn.classList.add('visible');
+      }, 1000);
+    });
+
+    document.getElementById('delayed-button').addEventListener('click', function() {
+      const result = document.getElementById('delayed-result');
+      result.textContent = '✓ Delayed button clicked!';
+      result.classList.add('show');
+    });
+
+    // Test 6: Duplicate Buttons
+    document.querySelectorAll('.duplicate-button').forEach(btn => {
+      btn.addEventListener('click', function() {
+        const index = this.getAttribute('data-index');
+        const result = document.getElementById('duplicate-result');
+        result.textContent = `✓ Button ${index} clicked!`;
+        result.classList.add('show');
+      });
+    });
+
+    // Test 7: Overlay Button
+    document.getElementById('overlay-button').addEventListener('click', function() {
+      const result = document.getElementById('overlay-result');
+      result.textContent = '✓ Overlay button clicked!';
+      result.classList.add('show');
+    });
+
+    // Test 8: Dynamic Button
+    document.getElementById('create-dynamic').addEventListener('click', function() {
+      const container = document.getElementById('dynamic-container');
+      const dynamicBtn = document.createElement('button');
+      dynamicBtn.id = 'dynamic-button';
+      dynamicBtn.textContent = 'Dynamic Button';
+      dynamicBtn.style.marginTop = '10px';
+
+      dynamicBtn.addEventListener('click', function() {
+        const result = document.getElementById('dynamic-result');
+        result.textContent = '✓ Dynamic button clicked!';
+        result.classList.add('show');
+      });
+
+      container.appendChild(dynamicBtn);
+      this.disabled = true;
+    });
+
+    // Test 9: ARIA Button
+    document.getElementById('aria-button').addEventListener('click', function() {
+      const result = document.getElementById('aria-result');
+      result.textContent = '✓ ARIA button clicked!';
+      result.classList.add('show');
+    });
+
+    // Test 10: Coordinates Click
+    document.getElementById('click-area').addEventListener('click', function(e) {
+      const rect = this.getBoundingClientRect();
+      const x = Math.round(e.clientX - rect.left);
+      const y = Math.round(e.clientY - rect.top);
+      const result = document.getElementById('coords-result');
+      result.textContent = `✓ Clicked at coordinates: (${x}, ${y})`;
+      result.classList.add('show');
+    });
+  </script>
+</body>
+</html>
