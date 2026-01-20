@@ -1,6 +1,10 @@
 import dotenv from 'dotenv';
+import * as fs from 'fs';
 
 dotenv.config();
+
+// Helper to detect if running in Docker
+const isDocker = process.env.RUNNING_IN_DOCKER === 'true' || fs.existsSync('/.dockerenv');
 
 export const config = {
   server: {
@@ -38,5 +42,10 @@ export const config = {
   openai: {
     apiKey: process.env.OPENAI_API_KEY || '',
     organization: process.env.OPENAI_ORGANIZATION || '',
+  },
+  testing: {
+    // Auto-detect Docker and use appropriate URL for test web server
+    testWebUrl:
+      process.env.TEST_WEB_URL || (isDocker ? 'http://test-web:3001' : 'http://localhost:3002'),
   },
 };

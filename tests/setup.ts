@@ -1,6 +1,6 @@
 import {exec} from 'child_process';
 import {promisify} from 'util';
-import * as fs from 'fs';
+import {config} from '../src/config';
 
 const execAsync = promisify(exec);
 
@@ -15,11 +15,8 @@ export default async function globalSetup() {
 
   try {
     // Check if test-web service is running
-    // When running inside Docker, use Docker network hostname
-    // When running locally, use localhost
-    const isDocker = process.env.RUNNING_IN_DOCKER === 'true' || fs.existsSync('/.dockerenv');
-    const defaultUrl = isDocker ? 'http://test-web:3001' : 'http://localhost:3002';
-    const testWebUrl = process.env.TEST_WEB_URL || defaultUrl;
+    const testWebUrl = config.testing.testWebUrl;
+    const isDocker = process.env.RUNNING_IN_DOCKER === 'true';
 
     console.log(`Running in Docker: ${isDocker}`);
     console.log(`Checking if test web server is available at ${testWebUrl}...`);

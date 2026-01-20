@@ -1,14 +1,12 @@
 import {BrowserService} from '../../src/orchestrator/BrowserService';
 import {ToolResult} from '../../src/types/Tool';
-import * as fs from 'fs';
+import {config} from '../../src/config';
 
 describe('BrowserService - Click Tests', () => {
   let browserService: BrowserService;
 
-  // Auto-detect if running in Docker and use appropriate URL
-  const isDocker = process.env.RUNNING_IN_DOCKER === 'true' || fs.existsSync('/.dockerenv');
-  const defaultUrl = isDocker ? 'http://test-web:3001' : 'http://localhost:3002';
-  const TEST_WEB_URL = process.env.TEST_WEB_URL || defaultUrl;
+  // Use centralized test web URL from config
+  const TEST_WEB_URL = config.testing.testWebUrl;
   const CLICK_TESTS_URL = `${TEST_WEB_URL}/click-tests`;
 
   // Increased timeouts for browser operations
